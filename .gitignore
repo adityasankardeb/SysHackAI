@@ -1,0 +1,38 @@
+# Python virtual environment & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Live training runs, checkpoints, tokenizer caches & telemetry (Arena writes here live)
+.cache/
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+*.tmp
+
+# Downloaded third-party corpora & local PDFs (re-fetch open sources via src/data/fetch_public.py)
+data/raw/
+*.pdf
+
+# Heavy binary 3D / Blender assets (excluded per repo configuration)
+assets/blender/*.blend
+assets/blender/*.blend1
+assets/blender/*.png
+src/dashboard/static/models/*.glb
+*.fbx
+*.obj
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log
+.env
+.env.*

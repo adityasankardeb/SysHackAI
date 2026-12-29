@@ -1,0 +1,74 @@
+[
+  {
+    "id": "t0_safe_mul_size",
+    "tier": 0,
+    "title": "Overflow-safe size_t multiplication",
+    "prompt": "Implement `bool safe_mul_size(size_t a, size_t b, size_t *out)` returning false if `a * b` would overflow `size_t` or if `out` is NULL, otherwise storing the product in `*out` and returning true.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool safe_mul_size(size_t a, size_t b, size_t *out);\nint main(void) {\n    size_t r = 0;\n    assert(safe_mul_size(0, SIZE_MAX, &r) && r == 0);\n    assert(safe_mul_size(6, 7, &r) && r == 42);\n    assert(!safe_mul_size(SIZE_MAX, 2, &r));\n    assert(!safe_mul_size((size_t)1 << 32, (size_t)1 << 32, &r) || sizeof(size_t) > 8);\n    assert(!safe_mul_size(2, 3, NULL));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool safe_mul_size(size_t a, size_t b, size_t *out) {\n    if (out == NULL) return false;\n    if (a != 0 && b > SIZE_MAX / a) return false;\n    *out = a * b;\n    return true;\n}\n"
+  },
+  {
+    "id": "t0_read_be32",
+    "tier": 0,
+    "title": "Strict-aliasing-safe big-endian uint32 decoder",
+    "prompt": "Implement `uint32_t read_be32(const uint8_t *buf)` decoding 4 network-byte-order bytes without unaligned pointer casts.",
+    "harness": "#include <assert.h>\n#include <stdint.h>\n#include <stdio.h>\nuint32_t read_be32(const uint8_t *buf);\nint main(void) {\n    const uint8_t b1[4] = {0x12, 0x34, 0x56, 0x78};\n    const uint8_t b2[4] = {0xDE, 0xAD, 0xBE, 0xEF};\n    const uint8_t b3[4] = {0x00, 0x00, 0x00, 0x01};\n    assert(read_be32(b1) == 0x12345678u);\n    assert(read_be32(b2) == 0xDEADBEEFu);\n    assert(read_be32(b3) == 1u);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdint.h>\nuint32_t read_be32(const uint8_t *buf) {\n    return ((uint32_t)buf[0] << 24) |\n           ((uint32_t)buf[1] << 16) |\n           ((uint32_t)buf[2] << 8)  |\n           ((uint32_t)buf[3]);\n}\n"
+  },
+  {
+    "id": "t0_safe_strcopy",
+    "tier": 0,
+    "title": "Bounds-checked string copy with NUL guarantee",
+    "prompt": "Implement `int safe_strcopy(char *dst, size_t dst_cap, const char *src)` that copies `src` into `dst`, always NUL-terminates when `dst_cap > 0`, returns 0 on full copy, or -1 on NULL input / truncation / zero capacity.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdio.h>\n#include <string.h>\nint safe_strcopy(char *dst, size_t dst_cap, const char *src);\nint main(void) {\n    char buf[5];\n    assert(safe_strcopy(buf, sizeof(buf), \"hi\") == 0 && strcmp(buf, \"hi\") == 0);\n    assert(safe_strcopy(buf, sizeof(buf), \"hello\") == -1 && strcmp(buf, \"hell\") == 0);\n    assert(safe_strcopy(buf, 0, \"a\") == -1);\n    assert(safe_strcopy(NULL, 5, \"a\") == -1);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\nint safe_strcopy(char *dst, size_t dst_cap, const char *src) {\n    if (dst == NULL || src == NULL || dst_cap == 0) return -1;\n    size_t i = 0;\n    while (i + 1 < dst_cap && src[i] != '\\0') {\n        dst[i] = src[i];\n        i++;\n    }\n    dst[i] = '\\0';\n    return src[i] == '\\0' ? 0 : -1;\n}\n"
+  },
+  {
+    "id": "t1_arena_alloc",
+    "tier": 1,
+    "title": "Overflow-safe aligned arena allocator",
+    "prompt": "Implement `void *arena_alloc(Arena *a, size_t size, size_t align)` with `typedef struct { uint8_t *base; size_t capacity; size_t offset; } Arena;` checking power-of-two alignment, rounding overflow, and capacity bounds.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\ntypedef struct { uint8_t *base; size_t capacity; size_t offset; } Arena;\nvoid *arena_alloc(Arena *a, size_t size, size_t align);\nint main(void) {\n    _Alignas(16) uint8_t mem[64];\n    Arena a = {mem, sizeof(mem), 0};\n    void *p1 = arena_alloc(&a, 3, 1);\n    assert(p1 == mem && a.offset == 3);\n    void *p2 = arena_alloc(&a, 8, 8);\n    assert(((uintptr_t)p2 % 8) == 0 && a.offset == 16);\n    assert(arena_alloc(&a, 4, 3) == NULL);\n    assert(arena_alloc(&a, 60, 8) == NULL);\n    assert(arena_alloc(&a, 16, 16) != NULL);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\ntypedef struct { uint8_t *base; size_t capacity; size_t offset; } Arena;\nvoid *arena_alloc(Arena *a, size_t size, size_t align) {\n    if (a == NULL || a->base == NULL) return NULL;\n    if (align == 0 || (align & (align - 1)) != 0) return NULL;\n    size_t mask = align - 1;\n    if (a->offset > SIZE_MAX - mask) return NULL;\n    size_t aligned = (a->offset + mask) & ~mask;\n    if (aligned > a->capacity || size > a->capacity - aligned) return NULL;\n    void *ptr = a->base + aligned;\n    a->offset = aligned + size;\n    return ptr;\n}\n"
+  },
+  {
+    "id": "t1_ring_buffer",
+    "tier": 1,
+    "title": "Monotonic-index power-of-two byte ring buffer",
+    "prompt": "Implement `ring_push` and `ring_pop` for `typedef struct { uint8_t *buf; size_t cap; size_t head; size_t tail; } Ring;` assuming `cap` is a power of two. Return 0 on success, -1 when full/empty or invalid.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\ntypedef struct { uint8_t *buf; size_t cap; size_t head; size_t tail; } Ring;\nint ring_push(Ring *r, uint8_t val);\nint ring_pop(Ring *r, uint8_t *out);\nint main(void) {\n    uint8_t storage[4];\n    Ring r = {storage, 4, 0, 0};\n    uint8_t v = 0;\n    assert(ring_pop(&r, &v) == -1);\n    for (uint8_t i = 1; i <= 4; i++) assert(ring_push(&r, i) == 0);\n    assert(ring_push(&r, 5) == -1);\n    assert(ring_pop(&r, &v) == 0 && v == 1);\n    assert(ring_push(&r, 5) == 0);\n    assert(ring_pop(&r, &v) == 0 && v == 2);\n    assert(ring_pop(&r, &v) == 0 && v == 3);\n    assert(ring_pop(&r, &v) == 0 && v == 4);\n    assert(ring_pop(&r, &v) == 0 && v == 5);\n    assert(ring_pop(&r, &v) == -1);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\ntypedef struct { uint8_t *buf; size_t cap; size_t head; size_t tail; } Ring;\nint ring_push(Ring *r, uint8_t val) {\n    if (r == NULL || r->buf == NULL || r->cap == 0 || (r->cap & (r->cap - 1)) != 0) return -1;\n    if (r->head - r->tail == r->cap) return -1;\n    r->buf[r->head & (r->cap - 1)] = val;\n    r->head++;\n    return 0;\n}\nint ring_pop(Ring *r, uint8_t *out) {\n    if (r == NULL || out == NULL || r->buf == NULL || r->cap == 0) return -1;\n    if (r->head == r->tail) return -1;\n    *out = r->buf[r->tail & (r->cap - 1)];\n    r->tail++;\n    return 0;\n}\n"
+  },
+  {
+    "id": "t2_bit_parity_and_popcount",
+    "tier": 2,
+    "title": "Branchless 64-bit popcount and power-of-two rounding",
+    "prompt": "Implement `int count_bits(uint64_t x)` returning the Hamming weight (number of set bits) and `uint64_t next_pow2(uint64_t x)` returning the smallest power of two >= x (returning 0 on x==0 or overflow).",
+    "harness": "#include <assert.h>\n#include <stdint.h>\n#include <stdio.h>\nint count_bits(uint64_t x);\nuint64_t next_pow2(uint64_t x);\nint main(void) {\n    assert(count_bits(0) == 0);\n    assert(count_bits(0xFFFFFFFFFFFFFFFFULL) == 64);\n    assert(count_bits(0xA5A5ULL) == 8);\n    assert(next_pow2(0) == 0);\n    assert(next_pow2(1) == 1);\n    assert(next_pow2(5) == 8);\n    assert(next_pow2(16) == 16);\n    assert(next_pow2((1ULL << 63) + 1) == 0);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdint.h>\nint count_bits(uint64_t x) {\n    int c = 0;\n    while (x != 0) {\n        x &= (x - 1);\n        c++;\n    }\n    return c;\n}\nuint64_t next_pow2(uint64_t x) {\n    if (x == 0 || x > (1ULL << 63)) return 0;\n    x--;\n    x |= x >> 1;\n    x |= x >> 2;\n    x |= x >> 4;\n    x |= x >> 8;\n    x |= x >> 16;\n    x |= x >> 32;\n    return x + 1;\n}\n"
+  },
+  {
+    "id": "t3_fix_path_traversal",
+    "tier": 3,
+    "title": "Defensive path traversal sanitizer",
+    "prompt": "Implement `bool is_safe_relpath(const char *p)` rejecting NULL, empty strings, leading `/` or `\\`, Windows drive letters (`C:`), embedded `..` segments, and backslashes.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stdio.h>\nbool is_safe_relpath(const char *p);\nint main(void) {\n    assert(is_safe_relpath(\"docs/readme.md\"));\n    assert(is_safe_relpath(\"a/b..c/file.txt\"));\n    assert(!is_safe_relpath(NULL));\n    assert(!is_safe_relpath(\"\"));\n    assert(!is_safe_relpath(\"/etc/passwd\"));\n    assert(!is_safe_relpath(\"../secret\"));\n    assert(!is_safe_relpath(\"a/../b\"));\n    assert(!is_safe_relpath(\"a/..\"));\n    assert(!is_safe_relpath(\"C:/Windows\"));\n    assert(!is_safe_relpath(\"a\\\\b\"));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <string.h>\nbool is_safe_relpath(const char *p) {\n    if (p == NULL || p[0] == '\\0') return false;\n    if (p[0] == '/' || p[0] == '\\\\') return false;\n    if (p[1] == ':') return false;\n    const char *s = p;\n    while (*s != '\\0') {\n        const char *seg = s;\n        while (*s != '\\0' && *s != '/') {\n            if (*s == '\\\\') return false;\n            s++;\n        }\n        size_t len = (size_t)(s - seg);\n        if (len == 2 && seg[0] == '.' && seg[1] == '.') return false;\n        if (*s == '/') s++;\n    }\n    return true;\n}\n"
+  },
+  {
+    "id": "t3_constant_time_eq",
+    "tier": 3,
+    "title": "Constant-time byte buffer comparison (timing side-channel defense)",
+    "prompt": "Implement `bool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n)` comparing all `n` bytes without early exit to mitigate timing side-channels.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n);\nint main(void) {\n    const uint8_t x[4] = {1, 2, 3, 4};\n    const uint8_t y[4] = {1, 2, 3, 4};\n    const uint8_t z[4] = {1, 2, 9, 4};\n    assert(ct_memeq(x, y, 4));\n    assert(!ct_memeq(x, z, 4));\n    assert(ct_memeq(x, z, 0));\n    assert(!ct_memeq(NULL, y, 4));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n) {\n    if (n == 0) return true;\n    if (a == NULL || b == NULL) return false;\n    uint8_t diff = 0;\n    for (size_t i = 0; i < n; i++) {\n        diff |= (uint8_t)(a[i] ^ b[i]);\n    }\n    return diff == 0;\n}\n"
+  }
+]

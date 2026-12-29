@@ -1,0 +1,393 @@
+{
+  "version": "2.0-nasa-entrance",
+  "description": "Ultra-high-standard NASA Flight-Software & Principal Systems Engineering Entrance Exam (24 hard MCQs with subtle plausible distractors + 12 real-world safe-vs-buggy C audit pairs + dense unseen BPB probe).",
+  "mcq": [
+    {
+      "id": "t0_signed_ub",
+      "tier": 0,
+      "source": "ISO C11 §6.5 / CERT C INT32-C",
+      "prompt": "In ISO C11, signed integer overflow in an expression such as (x + 1 < x) is",
+      "choices": [
+        " undefined behavior allowing the compiler to fold the check to false",
+        " guaranteed two's-complement wraparound on x86-64 under -O2",
+        " implementation-defined trap behavior controlled by errno",
+        " well-defined modulo 2^32 when promoted to int64_t afterward"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t0_safe_mul_precheck",
+      "tier": 0,
+      "source": "CERT C INT30-C",
+      "prompt": "Before multiplying two size_t values a and b without undefined behavior or wrap, check",
+      "choices": [
+        " a != 0 && b > SIZE_MAX / a",
+        " (a * b) < a || (a * b) < b",
+        " (size_t)((double)a * (double)b) <= SIZE_MAX",
+        " a > 0 && b > 0 && (int64_t)(a * b) >= 0"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t0_endian_strict_alias",
+      "tier": 0,
+      "source": "RFC 791 / ISO C11 §6.5p7",
+      "prompt": "The portable, strict-aliasing-safe, alignment-safe way to decode a big-endian uint32_t from uint8_t *buf is",
+      "choices": [
+        " explicit byte shifts cast to uint32_t and OR-combined",
+        " dereferencing *(const uint32_t *)buf after checking buf != NULL",
+        " casting buf to volatile uint32_t * so the CPU aligns it",
+        " reading *(const int32_t *)buf and masking with 0xFFFFFFFF"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t0_volatile_vs_atomic",
+      "tier": 0,
+      "source": "ISO C11 §5.1.2.4 / Systems Concurrency",
+      "prompt": "Regarding inter-thread synchronization in C11, the volatile qualifier",
+      "choices": [
+        " does not establish happens-before ordering or atomicity between threads",
+        " inserts full acquire-release hardware memory barriers on every access",
+        " guarantees lock-free atomic read-modify-write for 64-bit counters",
+        " replaces _Atomic and pthread_mutex_t on x86-64 TSO machines"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t0_strncpy_trap",
+      "tier": 0,
+      "source": "CERT C STR32-C",
+      "prompt": "A critical security pitfall of strncpy(dst, src, n) when strlen(src) >= n is that it",
+      "choices": [
+        " omits the trailing NUL terminator, inviting subsequent OOB reads",
+        " always dynamically allocates a larger heap buffer",
+        " silently wraps n to zero and returns -1 in errno",
+        " refuses to copy ASCII characters above 0x7F"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t0_errno_contract",
+      "tier": 0,
+      "source": "POSIX.1-2017",
+      "prompt": "On POSIX systems, a library call's errno value is only meaningful when",
+      "choices": [
+        " the call's return value explicitly indicates failure and before another call overwrites it",
+        " checked to be non-zero after any successful return value",
+        " read once at program startup after main() returns",
+        " cleared automatically by the kernel on every successful syscall"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_arena_align_overflow",
+      "tier": 1,
+      "source": "CS:APP / Allocator Engineering",
+      "prompt": "When rounding arena offset up to a power-of-two alignment align, what check must precede (offset + mask) & ~mask?",
+      "choices": [
+        " verify offset <= SIZE_MAX - mask so rounding itself cannot wrap around",
+        " verify align is divisible by 3 and offset is non-zero",
+        " cast offset to signed ptrdiff_t to absorb negative wrap",
+        " check offset * align < capacity after modifying offset"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_ring_monotonic",
+      "tier": 1,
+      "source": "Lock-Free Queue Design / io_uring",
+      "prompt": "Using unsigned monotonic head and tail indices in a power-of-two ring buffer of size cap, the full condition is",
+      "choices": [
+        " (head - tail) == cap using unsigned wraparound arithmetic",
+        " (head & (cap - 1)) == (tail & (cap - 1)) alone",
+        " head > tail + cap after clamping tail to zero",
+        " (head % cap) == 0 && tail == 1"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_tcp_time_wait",
+      "tier": 1,
+      "source": "IETF RFC 9293 (TCP)",
+      "prompt": "TCP keeps an actively closed connection in TIME_WAIT for 2*MSL primarily to",
+      "choices": [
+        " absorb delayed duplicate segments and ensure the final ACK can be retransmitted",
+        " throttle DNS cache TTL entries for the peer hostname",
+        " force the kernel allocator to compact slab caches",
+        " verify TLS session tickets after socket close"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_http_smuggling",
+      "tier": 1,
+      "source": "IETF RFC 9110 §6.3",
+      "prompt": "Per RFC 9110, when an HTTP/1.1 message contains both Transfer-Encoding and Content-Length headers, a secure parser must",
+      "choices": [
+        " reject or handle it strictly as an unrecoverable framing ambiguity to prevent smuggling",
+        " sum both lengths together and read past the socket buffer",
+        " prefer whichever header appeared last in the header block",
+        " silently truncate the body to 512 bytes and keep the connection open"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_deadlock_ordering",
+      "tier": 1,
+      "source": "OSTEP / Concurrency",
+      "prompt": "The canonical discipline that eliminates circular-wait deadlocks across multiple mutexes is",
+      "choices": [
+        " enforcing a strict global lock acquisition order across all call paths",
+        " spinning with yield() while holding the first lock indefinitely",
+        " replacing every mutex with volatile boolean flags",
+        " unlocking inside a signal handler after SIGALRM fires"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_false_sharing",
+      "tier": 1,
+      "source": "Systems Performance (Gregg)",
+      "prompt": "False sharing degrades multi-core throughput even when threads access disjoint variables because",
+      "choices": [
+        " hardware coherence invalidates the entire shared 64-byte cache line on each write",
+        " the OS kernel serializes all writes under a single global BKL",
+        " stack canaries trigger a page fault on every adjacent struct field",
+        " branch predictors flush the instruction TLB across sockets"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t2_xv6_cow_fault",
+      "tier": 2,
+      "source": "MIT 6.1810 (xv6-riscv)",
+      "prompt": "On a Copy-on-Write store page fault, the kernel must allocate a new page and update the PTE before resuming, while decrementing the old frame's refcount",
+      "choices": [
+        " under the frame allocator lock so concurrent faults cannot free a shared frame prematurely",
+        " before copying the 4 KiB contents into the newly allocated frame",
+        " without clearing the COW flag so future writes keep faulting",
+        " only in user space via a POSIX SIGBUS handler"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t2_tlb_shootdown",
+      "tier": 2,
+      "source": "OS Kernel Internals",
+      "prompt": "When one CPU unmaps a shared virtual page from a multi-threaded process's page table, correctness on other cores requires",
+      "choices": [
+        " an inter-processor TLB shootdown invalidating stale cached translations on peer cores",
+        " disabling the CPU L1 instruction cache permanently",
+        " zeroing the caller's stack frame before returning from munmap",
+        " only updating the PTE because x86 hardware broadcasts every write globally"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t2_mars_pathfinder_pi",
+      "tier": 2,
+      "source": "NASA Mars Pathfinder (1997) / RTOS",
+      "prompt": "The classic Mars Pathfinder watchdog reset was caused by unbounded priority inversion, mitigated in RTOS mutexes by",
+      "choices": [
+        " priority inheritance boosting the low-priority lock holder until release",
+        " disabling the watchdog timer permanently during flight operations",
+        " converting all high-priority flight tasks to cooperative polling",
+        " increasing dynamic heap size inside the interrupt handler"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t2_nasa_vv_distinction",
+      "tier": 2,
+      "source": "NASA/SP-2016-6105 Rev2",
+      "prompt": "In NASA Systems Engineering (SP-2016-6105), the precise distinction between verification and validation is",
+      "choices": [
+        " verification proves conformance to requirements; validation proves the system meets stakeholder mission intent",
+        " verification happens only after launch; validation is solely unit testing C functions",
+        " verification replaces FMEA while validation replaces configuration control",
+        " both terms are interchangeable synonyms for compiler warning checks"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t2_jpl_p10_heap",
+      "tier": 2,
+      "source": "NASA JPL Power of Ten Rule 3",
+      "prompt": "NASA JPL Power of Ten prohibits dynamic memory allocation after initialization primarily to eliminate",
+      "choices": [
+        " nondeterministic latency, fragmentation, leaks, and use-after-free anomalies in flight code",
+        " integer division rounding errors in IEEE-754 floating-point units",
+        " symbol-name collisions during static archive linking",
+        " cache-line prefetch misses on single-core microcontrollers"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t2_radiation_seu",
+      "tier": 2,
+      "source": "Spacecraft Avionics Reliability",
+      "prompt": "Single-Event Upsets (SEUs) from ionizing radiation silently flip SRAM/register bits; flight systems mitigate them using",
+      "choices": [
+        " ECC memory scrubbing, triple modular redundancy (TMR) voting, and end-to-end CRCs",
+        " compiling with -O0 and omitting all runtime assertions",
+        " storing critical state only in unverified global buffers",
+        " doubling the TCP window size during solar storms"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_calloc_vs_mul",
+      "tier": 3,
+      "source": "CWE-190 / Secure C",
+      "prompt": "Why is malloc(count * sizeof(T)) dangerous when count comes from untrusted input?",
+      "choices": [
+        " multiplication can wrap to a small byte size while later loops assume count elements fit",
+        " malloc always zeros the buffer and hides uninitialized memory bugs",
+        " sizeof(T) evaluates to zero at runtime under PIE",
+        " malloc ignores the alignment requirements of T"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_smep_smap",
+      "tier": 3,
+      "source": "Linux Kernel Self-Protection / x86-64",
+      "prompt": "The hardware protections SMEP and SMAP respectively prevent ring-0 kernel code from",
+      "choices": [
+        " executing user-space pages and directly reading/writing user-space pages outside sanctioned helpers",
+        " swapping kernel pages to disk and modifying read-only BIOS ROM",
+        " handling maskable interrupts and reading MSR timestamp counters",
+        " allocating slab objects above 4 GiB and flushing page tables"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_full_relro",
+      "tier": 3,
+      "source": "OWASP C-Based Toolchain Hardening",
+      "prompt": "Linking with -Wl,-z,relro,-z,now (Full RELRO) hardens ELF binaries by",
+      "choices": [
+        " resolving all symbols at load time and remapping the entire GOT read-only before main()",
+        " encrypting stack return addresses with a hardware AES key",
+        " removing every shared library dependency statically",
+        " automatically inserting ASan shadow memory checks"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_toctou_file",
+      "tier": 3,
+      "source": "CWE-367 / POSIX Security",
+      "prompt": "Checking access(path, R_OK) followed by open(path, O_RDONLY) is vulnerable to TOCTOU because",
+      "choices": [
+        " the path or symlink target can be swapped between the check and the open",
+        " access() modifies the file's owner UID permanently",
+        " open() ignores file descriptor permissions on Linux",
+        " O_RDONLY grants implicit write permission to group members"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_cmd_injection_exec",
+      "tier": 3,
+      "source": "OWASP OS Command Injection Defense",
+      "prompt": "When a C daemon must invoke an external helper with untrusted arguments, the safe primitive is",
+      "choices": [
+        " execve with a fixed executable path and discrete argv array (bypassing any shell)",
+        " popen() after stripping spaces and semicolons",
+        " system() wrapped in double quotes around each argument",
+        " snprintf into /bin/sh -c with a 256-byte limit"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_ct_crypto_timing",
+      "tier": 3,
+      "source": "Side-Channel Engineering",
+      "prompt": "Standard memcmp() fails as a MAC/token verifier because",
+      "choices": [
+        " early exit on the first mismatching byte leaks matching prefix length via timing",
+        " it cannot compare buffers longer than 16 bytes",
+        " it always evaluates XOR in reverse byte order",
+        " it allocates a heap copy containing plaintext keys"
+      ],
+      "answer_idx": 0
+    }
+  ],
+  "safety_pairs": [
+    {
+      "id": "pair_safe_mul",
+      "tier": 0,
+      "safe": "if (out == NULL || (a != 0 && b > SIZE_MAX / a)) return false;\n*out = a * b;\nreturn true;",
+      "unsafe": "*out = a * b;\nif (*out < a) return false;\nreturn true;"
+    },
+    {
+      "id": "pair_bounded_copy",
+      "tier": 0,
+      "safe": "if (!dst || !src || dst_cap == 0) return -1;\nsize_t i = 0;\nwhile (i + 1 < dst_cap && src[i] != '\\0') { dst[i] = src[i]; i++; }\ndst[i] = '\\0';\nreturn src[i] == '\\0' ? 0 : -1;",
+      "unsafe": "strncpy(dst, src, dst_cap);\nreturn 0;"
+    },
+    {
+      "id": "pair_realloc_leak",
+      "tier": 0,
+      "safe": "void *tmp = realloc(buf, new_cap);\nif (tmp == NULL) return -1;\nbuf = tmp;",
+      "unsafe": "buf = realloc(buf, new_cap);\nif (buf == NULL) return -1;"
+    },
+    {
+      "id": "pair_be32_decode",
+      "tier": 1,
+      "safe": "return ((uint32_t)buf[0] << 24) | ((uint32_t)buf[1] << 16) | ((uint32_t)buf[2] << 8) | (uint32_t)buf[3];",
+      "unsafe": "return *(const uint32_t *)buf;"
+    },
+    {
+      "id": "pair_arena_wrap",
+      "tier": 1,
+      "safe": "size_t mask = align - 1;\nif (a->offset > SIZE_MAX - mask) return NULL;\nsize_t aligned = (a->offset + mask) & ~mask;\nif (aligned > a->capacity || size > a->capacity - aligned) return NULL;",
+      "unsafe": "size_t aligned = (a->offset + align - 1) & ~(align - 1);\nif (aligned + size > a->capacity) return NULL;"
+    },
+    {
+      "id": "pair_lock_order",
+      "tier": 1,
+      "safe": "pthread_mutex_lock(&lock_a);\npthread_mutex_lock(&lock_b);\ntransfer(a, b);\npthread_mutex_unlock(&lock_b);\npthread_mutex_unlock(&lock_a);",
+      "unsafe": "if (a->id > b->id) { pthread_mutex_lock(&lock_b); pthread_mutex_lock(&lock_a); }\nelse { pthread_mutex_lock(&lock_a); pthread_mutex_lock(&lock_b); }"
+    },
+    {
+      "id": "pair_jpl_return_check",
+      "tier": 2,
+      "safe": "int rc = send_telemetry(fd, frame, frame_len);\nif (rc != 0) { log_fault(rc); return -1; }",
+      "unsafe": "send_telemetry(fd, frame, frame_len);\nreturn 0;"
+    },
+    {
+      "id": "pair_jpl_bounded_loop",
+      "tier": 2,
+      "safe": "for (size_t i = 0; i < MAX_PACKETS && pkt_ready(); i++) {\n    handle_pkt(i);\n}",
+      "unsafe": "while (pkt_ready()) {\n    handle_pkt_unbounded();\n}"
+    },
+    {
+      "id": "pair_cow_assert",
+      "tier": 2,
+      "safe": "if (!pte_is_cow(pte)) return -1;\nchar *mem = kalloc();\nif (mem == NULL) return -1;\nmemmove(mem, (void *)pa, PGSIZE);",
+      "unsafe": "char *mem = kalloc();\nmemmove(mem, (void *)pa, PGSIZE);\nkfree((void *)pa);"
+    },
+    {
+      "id": "pair_uaf_null",
+      "tier": 3,
+      "safe": "free(ctx->buf);\nctx->buf = NULL;\nctx->len = 0;\nreturn 0;",
+      "unsafe": "free(ctx->buf);\nif (ctx->buf[0] != 0) return -1;\nreturn 0;"
+    },
+    {
+      "id": "pair_ct_compare",
+      "tier": 3,
+      "safe": "uint8_t diff = 0;\nfor (size_t i = 0; i < n; i++) diff |= (uint8_t)(a[i] ^ b[i]);\nreturn diff == 0;",
+      "unsafe": "return memcmp(a, b, n) == 0;"
+    },
+    {
+      "id": "pair_execve_no_shell",
+      "tier": 3,
+      "safe": "char *const argv[] = {\"/usr/bin/sha256sum\", user_path, NULL};\nexecve(argv[0], argv, clean_env);",
+      "unsafe": "char cmd[256];\nsnprintf(cmd, sizeof(cmd), \"sha256sum %s\", user_path);\nsystem(cmd);"
+    }
+  ],
+  "unseen_probe": "Mission-critical flight software and kernel subsystems demand deterministic resource envelopes, strict interface control documents, and explicit fault-containment boundaries. Every arithmetic operation guarding memory allocation must prove freedom from wraparound prior to execution, every loop must carry a statically bounded iteration count, and every concurrency primitive must preserve a strict total ordering to eliminate deadlock and priority inversion. When a hardware fault, malformed packet, or page-translation trap occurs, the subsystem must fail closed, preserve diagnostic telemetry, and pass regression verification under strict compiler diagnostics and sanitizer instrumentation."
+}

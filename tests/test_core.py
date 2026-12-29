@@ -1,0 +1,276 @@
+"""Core scientific verification tests for SysHackAI (runs with pure Python + NumPy)."""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.agent.aci import SystemsACI
+from src.agent.rag import BM25Index
+from src.dashboard.server import collect_desk_state
+from src.data.dedup import MinHashDeduplicator
+from src.data.filter import quality_score
+from src.data.mixer import MixConfig, mix_curriculum
+from src.model.config import PRESETS, TransformerConfig
+from src.model.math_ref import apply_rope, causal_gqa_attention, rms_norm, rope_freqs, swiglu
+from src.rl.grpo import GRPOConfig, compute_group_advantages, grpo_policy_loss, schulman_kl_estimator
+from src.rl.verifiers import find_c_compiler, verify_c_solution, verify_exact_flag
+from src.tokenizer.bpe import ByteBPETokenizer
+from src.train.arena import evaluate_arena_leaderboard
+from src.train.curriculum_runner import GateConfig, evaluate_stage_decision
+from src.train.exams import compute_bpb, compute_composite_score, letter_grade
+from src.train.scheduler import get_lr
+
+
+class TestTokenizer(unittest.TestCase):
+    def test_roundtrip_and_special_tokens(self) -> None:
+        corpus = [
+            "int main(void) { size_t n = 42; return 0; }\n",
+            "void *arena_alloc(Arena *a, size_t size, size_t align);\n",
+        ] * 5
+        tok = ByteBPETokenizer()
+        tok.train(corpus, vocab_size=320, min_freq=2)
+        sample = "<think>Check overflow</think><tool_call>{\"tool\":\"compile_c\"}</tool_call> int x = 0xDEAD; µ"
+        ids = tok.encode(sample, add_bos=True, add_eos=True)
+        self.assertEqual(ids[0], tok.bos_id)
+        self.assertEqual(ids[-1], tok.eos_id)
+        self.assertEqual(tok.decode(ids[1:-1]), sample)
+        self.assertEqual(tok.decode(ids[1:-1], skip_special=True).strip(), 'Check overflow{"tool":"compile_c"} int x = 0xDEAD; µ')
+
+
+class TestDataPipeline(unittest.TestCase):
+    def test_minhash_dedup_exact_and_fuzzy(self) -> None:
+        base = "Virtual memory page tables translate virtual addresses to physical frames using hardware entries."
+        exact_dup = "  virtual memory page tables translate virtual addresses to physical frames using hardware entries.  "
+        near_dup = "Virtual memory page tables translate virtual addresses to physical frames using hardware entries!"
+        distinct = "Arena allocators serve temporary allocations in constant time by bumping a pointer forward."
+        deduper = MinHashDeduplicator(num_perm=64, bands=16, jaccard_threshold=0.75)
+        kept, stats = deduper.deduplicate([base, exact_dup, near_dup, distinct])
+        self.assertEqual(stats.total, 4)
+        self.assertEqual(stats.exact_removed, 1)
+        self.assertEqual(stats.fuzzy_removed, 1)
+        self.assertEqual(len(kept), 2)
+
+    def test_quality_filter_discriminates(self) -> None:
+        good = (ROOT / "data" / "seed" / "tier0_foundations.md").read_text(encoding="utf-8")
+        spam = "Lorem ipsum dolor sit amet, buy now click here subscribe now cookie policy!"
+        self.assertGreater(quality_score(good), 0.6)
+        self.assertLess(quality_score(spam), 0.2)
+
+    def test_mixer_replay_ratio(self) -> None:
+        out = mix_curriculum(
+            tier_docs={0: ["t0"], 1: ["t1"]},
+            replay_docs=["rep"],
+            total_samples=100,
+            config=MixConfig(replay_ratio=0.20, seed=7),
+        )
+        replay_count = sum(1 for r in out if r["is_replay"])
+        self.assertEqual(replay_count, 20)
+
+
+class TestModelMathAndConfig(unittest.TestCase):
+    def test_rmsnorm_scale_invariance(self) -> None:
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(4, 16))
+        w = np.ones(16)
+        y1 = rms_norm(x, w, eps=1e-12)
+        y2 = rms_norm(x * 7.5, w, eps=1e-12)
+        np.testing.assert_allclose(y1, y2, atol=1e-6)
+
+    def test_rope_norm_and_relative_position(self) -> None:
+        rng = np.random.default_rng(1)
+        q = rng.normal(size=(1, 1, 8, 16))
+        k = rng.normal(size=(1, 1, 8, 16))
+        cos, sin = rope_freqs(16, 16)
+        qr = apply_rope(q, cos, sin)
+        kr = apply_rope(k, cos, sin)
+        # Norm preservation
+        np.testing.assert_allclose(np.linalg.norm(q, axis=-1), np.linalg.norm(qr, axis=-1), atol=1e-6)
+        # Relative dot product invariance: (pos 2, pos 5) == (pos 4, pos 7)
+        q_vec = rng.normal(size=(1, 1, 1, 16))
+        k_vec = rng.normal(size=(1, 1, 1, 16))
+        dot_a = float(np.sum(apply_rope(q_vec, cos[2:3], sin[2:3]) * apply_rope(k_vec, cos[5:6], sin[5:6])))
+        dot_b = float(np.sum(apply_rope(q_vec, cos[4:5], sin[4:5]) * apply_rope(k_vec, cos[7:8], sin[7:8])))
+        self.assertAlmostEqual(dot_a, dot_b, places=6)
+
+    def test_swiglu_and_causal_gqa(self) -> None:
+        rng = np.random.default_rng(2)
+        x = rng.normal(size=(2, 8))
+        out = swiglu(x, rng.normal(size=(8, 16)), rng.normal(size=(8, 16)), rng.normal(size=(16, 8)))
+        self.assertEqual(out.shape, (2, 8))
+        # Causal check: changing future token does not alter earlier token output
+        q = rng.normal(size=(1, 4, 6, 8))
+        k = rng.normal(size=(1, 2, 6, 8))
+        v = rng.normal(size=(1, 2, 6, 8))
+        y1 = causal_gqa_attention(q, k, v)
+        k2, v2 = k.copy(), v.copy()
+        k2[:, :, 5, :] += 100.0
+        v2[:, :, 5, :] += 100.0
+        y2 = causal_gqa_attention(q, k2, v2)
+        np.testing.assert_allclose(y1[:, :, :5, :], y2[:, :, :5, :], atol=1e-6)
+
+    def test_presets_and_wsd_schedule(self) -> None:
+        for name, cfg in PRESETS.items():
+            self.assertGreater(cfg.estimate_params(), 1_000_000, msg=name)
+            self.assertEqual(cfg.chinchilla_tokens(20), cfg.estimate_params() * 20)
+        # WSD stays flat during stable phase and drops in decay phase
+        lr_mid1 = get_lr(30, 100, max_lr=1e-3, schedule="wsd")
+        lr_mid2 = get_lr(70, 100, max_lr=1e-3, schedule="wsd")
+        lr_end = get_lr(99, 100, max_lr=1e-3, schedule="wsd")
+        self.assertEqual(lr_mid1, 1e-3)
+        self.assertEqual(lr_mid2, 1e-3)
+        self.assertLess(lr_end, 2e-4)
+        # Config validation
+        with self.assertRaises(ValueError):
+            TransformerConfig(d_model=100, n_heads=8, n_kv_heads=2)
+
+
+class TestRLVRAndGRPO(unittest.TestCase):
+    def test_dapo_dynamic_sampling_and_kl(self) -> None:
+        cfg_dapo = GRPOConfig(variant="dapo")
+        self.assertIsNone(compute_group_advantages(np.array([1.0, 1.0, 1.0, 1.0]), cfg_dapo))
+        adv = compute_group_advantages(np.array([0.0, 1.0, 0.0, 1.0]), cfg_dapo)
+        assert adv is not None
+        np.testing.assert_allclose(adv, np.array([-0.5, 0.5, -0.5, 0.5]))
+
+        # Schulman KL estimator is 0 at identical policies and >= 0 everywhere
+        lp = np.array([-1.0, -2.0, -0.5])
+        np.testing.assert_allclose(schulman_kl_estimator(lp, lp), 0.0, atol=1e-12)
+        self.assertTrue(np.all(schulman_kl_estimator(lp + 0.3, lp) >= 0.0))
+
+    def test_dr_grpo_length_invariance(self) -> None:
+        cfg = GRPOConfig(variant="dr_grpo", max_completion_len=100, beta_kl=0.0)
+        lp = np.zeros(10)
+        m_short = np.array([1, 1, 0, 0, 0, 0, 0, 0, 0, 0], dtype=float)
+        m_long = np.ones(10, dtype=float)
+        # Equal per-token advantage: longer sum of identical positive tokens gives proportionally larger signal (no /len shrink)
+        r_short = grpo_policy_loss(lp, lp, lp, advantage=1.0, mask=m_short, cfg=cfg)
+        r_long = grpo_policy_loss(lp, lp, lp, advantage=1.0, mask=m_long, cfg=cfg)
+        self.assertAlmostEqual(r_long["loss"], r_short["loss"] * 5.0, places=9)
+
+    def test_flag_and_compiler_verifier(self) -> None:
+        self.assertEqual(verify_exact_flag("flag{test_123}", "flag{test_123}"), 1.0)
+        self.assertEqual(verify_exact_flag("nope", "flag{test_123}"), 0.0)
+        if find_c_compiler() is None:
+            self.skipTest("No C compiler installed")
+        res = verify_c_solution(
+            "int add(int a, int b) { return a + b; }\n",
+            "#include <assert.h>\n#include <stdio.h>\nint add(int, int);\nint main(void){assert(add(2,3)==5);puts(\"OK\");return 0;}\n",
+            expected_stdout="OK",
+        )
+        self.assertTrue(res.passed, msg=res.stderr)
+        self.assertEqual(res.reward, 1.0)
+
+
+class TestAgentACIAndRAG(unittest.TestCase):
+    def test_rag_retrieves_relevant_tier(self) -> None:
+        idx = BM25Index.from_directory(ROOT / "data" / "seed")
+        hits = idx.search("Copy-on-Write page fault PTE xv6", top_k=2)
+        self.assertTrue(hits)
+        self.assertIn("tier2", hits[0][1].source)
+
+    def test_aci_sandbox_blocks_traversal_and_compiles(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            aci = SystemsACI(workspace_dir=tmp, knowledge_dir=ROOT / "data" / "seed")
+            esc = aci.execute("write_file", {"path": "../escape.txt", "content": "bad"})
+            self.assertFalse(esc.ok)
+            w = aci.execute("write_file", {"path": "hello.c", "content": '#include <stdio.h>\nint main(void){puts("HI");return 0;}\n'})
+            self.assertTrue(w.ok)
+            k = aci.execute("search_knowledge", {"query": "arena allocator alignment"})
+            self.assertTrue(k.ok)
+            self.assertIn("arena", k.observation.lower())
+            if find_c_compiler() is not None:
+                c = aci.execute("compile_c", {"sources": ["hello.c"], "output": "hello.exe"})
+                self.assertTrue(c.ok, msg=c.observation)
+                r = aci.execute("run_binary", {"path": "hello.exe"})
+                self.assertTrue(r.ok, msg=r.observation)
+                self.assertIn("HI", r.observation)
+
+
+class TestStudentDesk(unittest.TestCase):
+    def test_collect_desk_state(self) -> None:
+        state = collect_desk_state(ROOT)
+        self.assertEqual(len(state["tiers"]), 4)
+        self.assertIn("runs", state)
+        self.assertIn("exams", state)
+        self.assertIn("online_sources", state)
+        self.assertIn("tokenizer", state)
+        self.assertIsNotNone(state["tokenizer"])
+
+    def test_exam_scoring_and_bpb(self) -> None:
+        # 1 nat/token on 1 token/byte == 1/ln(2) ~= 1.4427 bits/byte
+        self.assertAlmostEqual(compute_bpb(1.0, 100, 100), 1.442695, places=5)
+        self.assertEqual(letter_grade(compute_composite_score(1.0, 1.0, 1.0), safety_acc=1.0), "A+")
+        # Zero critical-safety blind spot rule: 98% overall with low safety CANNOT get A+/A!
+        self.assertEqual(letter_grade(98.0, safety_acc=0.75), "B")
+        self.assertEqual(letter_grade(77.9, safety_acc=1.0), "F")
+        self.assertEqual(letter_grade(compute_composite_score(0.0, 0.0, 8.0), safety_acc=0.0), "F")
+
+    def test_sources_and_standard_exams_valid(self) -> None:
+        import json
+        sources = json.loads((ROOT / "src" / "data" / "sources.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(sources), 45)
+        orgs = {s["org"] for s in sources}
+        for required_org in ("NASA", "NASA JPL", "MIT", "Google", "Linux Foundation", "OWASP", "IETF", "Redis", "Green Tea Press", "Red Hat / FreeBSD"):
+            self.assertIn(required_org, orgs)
+        exams = json.loads((ROOT / "benchmarks" / "standard_exams.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(exams["mcq"]), 24)
+        self.assertEqual(len(exams["safety_pairs"]), 12)
+        # Ensure balanced 6 MCQs & 3 safety pairs per tier (0..3)
+        for t in (0, 1, 2, 3):
+            self.assertEqual(sum(1 for q in exams["mcq"] if q["tier"] == t), 6)
+            self.assertEqual(sum(1 for p in exams["safety_pairs"] if p["tier"] == t), 3)
+
+    def test_mastery_gate_and_honors_rules(self) -> None:
+        cfg = GateConfig(pass_score=75.0, top_score=95.0, max_attempts=4, honors_rounds=2)
+        # Below pass gate -> FAIL and retry (never unlocks!)
+        d_fail = evaluate_stage_decision(60.0, {}, attempt=1, honors_used=0, cfg=cfg)
+        self.assertEqual(d_fail["outcome"], "fail_retry")
+        self.assertFalse(d_fail["unlocked_next"])
+        # Exhausted attempts -> FAIL permanently
+        d_ex = evaluate_stage_decision(60.0, {}, attempt=4, honors_used=0, cfg=cfg)
+        self.assertEqual(d_ex["outcome"], "fail_exhausted")
+        self.assertFalse(d_ex["unlocked_next"])
+        # Regression on earlier tier blocks advancement & triggers replay boost!
+        d_reg = evaluate_stage_decision(90.0, {0: 62.0}, attempt=1, honors_used=0, cfg=cfg)
+        self.assertEqual(d_reg["outcome"], "fail_retry")
+        self.assertEqual(d_reg["regression_tiers"], [0])
+        # Passed (80%) but below top score (95%) -> pushes honors rounds!
+        d_push = evaluate_stage_decision(80.0, {0: 90.0}, attempt=1, honors_used=0, cfg=cfg)
+        self.assertEqual(d_push["outcome"], "pass_push_honors")
+        self.assertFalse(d_push["unlocked_next"])
+        # Hit top score (96%) -> immediate HONORS advancement!
+        d_hon = evaluate_stage_decision(96.0, {0: 90.0}, attempt=2, honors_used=1, cfg=cfg)
+        self.assertEqual(d_hon["outcome"], "advance_honors")
+        self.assertTrue(d_hon["unlocked_next"])
+
+
+    def test_arena_hierarchy_and_awards(self) -> None:
+        agents = [
+            {"name": "alpha", "title": "Alpha", "score_pct": 82.0, "baseline_score": 40.0, "bpb": 2.1, "mcq_correct": 9, "safety_correct": 6, "stages_passed": 3},
+            {"name": "beta", "title": "Beta", "score_pct": 98.0, "baseline_score": 50.0, "bpb": 1.8, "mcq_correct": 24, "safety_correct": 12, "safety_total": 12, "stages_passed": 4},
+            {"name": "gamma", "title": "Gamma", "score_pct": 74.0, "baseline_score": 20.0, "bpb": 2.6, "mcq_correct": 8, "safety_correct": 4, "stages_passed": 2},
+        ]
+        board = evaluate_arena_leaderboard(agents)
+        self.assertEqual(board["champion"], "beta")
+        by_name = {s["name"]: s for s in board["standings"]}
+        self.assertEqual(by_name["beta"]["rank"], 1)
+        self.assertTrue(by_name["beta"]["granted_main_slot"])
+        self.assertFalse(by_name["alpha"]["granted_main_slot"])
+        self.assertIn("👑 Grand Champion", by_name["beta"]["awards"])
+        self.assertIn("🚀 Flight-Ready (A+)", by_name["beta"]["awards"])
+        self.assertIn("🗜️ Compression Master", by_name["beta"]["awards"])
+        self.assertIn("🛡️ Safety Guardian", by_name["beta"]["awards"])
+        self.assertTrue(any("Most Improved" in a for a in by_name["gamma"]["awards"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

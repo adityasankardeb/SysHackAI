@@ -1,0 +1,58 @@
+name: SysHackAI Zero-to-Hacker Systems Engineering Curriculum
+version: 1.0
+safety_scope: defensive_and_authorized_local_labs_only
+
+tiers:
+  - id: 0
+    name: Foundations
+    official_sources:
+      - MIT Missing Semester of Your CS Education
+      - K&R The C Programming Language (2nd ed.)
+      - POSIX / Linux man-pages (sections 1, 2, 3)
+    topics:
+      - Shell pipelines, redirection, exit codes, process I/O
+      - C types, integer widths (stdint.h), bit manipulation, endianness
+      - File I/O, errno, safe bounds-checked string handling
+      - Compiler flags (-Wall -Wextra -Werror -Wconversion -pedantic)
+    replay_ratio: 0.20
+
+  - id: 1
+    name: Systems Programming
+    official_sources:
+      - TeachYourselfCS (Systems track)
+      - CS:APP (Bryant & O'Hallaron)
+      - OSTEP (Operating Systems: Three Easy Pieces)
+    topics:
+      - Stack frames, calling conventions, linking, static vs dynamic libraries, ELF/PE
+      - Memory allocators (bump/arena, free lists, alignment, coalescing)
+      - Processes, fork/exec/wait, signals, pipes, virtual memory, paging
+      - Concurrency (atomics, mutexes, lock-free SPSC ring buffers, memory ordering)
+      - Network programming & binary/text protocol parsing (TCP, HTTP/1.1)
+    replay_ratio: 0.15
+
+  - id: 2
+    name: Internals & Performance
+    official_sources:
+      - MIT 6.1810 (Operating System Engineering, xv6)
+      - Systems Performance (Brendan Gregg)
+      - Intel/AMD & RISC-V Architecture Manuals
+    topics:
+      - Traps, interrupts, syscall ABI, kernel/user page-table isolation, Copy-on-Write
+      - CPU cache hierarchy, cache lines, false sharing, branch prediction
+      - Diagnostics: gdb/lldb, strace/ltrace, perf, objdump, readelf, nm
+      - eBPF tracing, scheduling (CFS/EEVDF), journaling file systems
+    replay_ratio: 0.15
+
+  - id: 3
+    name: Defensive Security & Authorized Binary Analysis
+    official_sources:
+      - pwn.college (ASU) — authorized local labs
+      - Linux Kernel Development (Robert Love)
+      - Google OSS-Fuzz / Syzkaller documentation
+    topics:
+      - Memory corruption classes: stack/heap buffer overflow, UAF, double-free, OOB read/write
+      - Integer overflow/wraparound in allocation size calculations (size_t * count)
+      - Mitigations: Stack Canaries, NX/DEP, PIE, ASLR, RELRO, SMEP/SMAP/KASLR
+      - Fuzzing harnesses, ASan/UBSan triage, minimal patching & regression testing
+      - Authorized CTF subtask decomposition (Cybench style)
+    replay_ratio: 0.15

@@ -1,0 +1,462 @@
+[
+  {
+    "id": "google_eng_practices",
+    "org": "Google",
+    "tier": 0,
+    "kind": "text",
+    "license": "CC-BY 3.0 (Google)",
+    "title": "Google Engineering Practices — Small CLs",
+    "url": "https://raw.githubusercontent.com/google/eng-practices/master/review/developer/small-cls.md",
+    "filename": "tier0_google_eng_practices.md"
+  },
+  {
+    "id": "google_eng_review",
+    "org": "Google",
+    "tier": 0,
+    "kind": "text",
+    "license": "CC-BY 3.0 (Google)",
+    "title": "Google Engineering Practices — What to Look For in Code Review",
+    "url": "https://raw.githubusercontent.com/google/eng-practices/master/review/reviewer/looking-for.md",
+    "filename": "tier0_google_code_review.md"
+  },
+  {
+    "id": "linux_coding_style",
+    "org": "Linux Foundation",
+    "tier": 0,
+    "kind": "text",
+    "license": "GPL-2.0 Docs (Linux Kernel)",
+    "title": "Linux Kernel Coding Style (coding-style.rst)",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/master/Documentation/process/coding-style.rst",
+    "filename": "tier0_linux_coding_style.txt"
+  },
+  {
+    "id": "redis_sds_c",
+    "org": "Redis",
+    "tier": 1,
+    "kind": "text",
+    "license": "BSD-3-Clause",
+    "title": "Redis Simple Dynamic Strings (src/sds.c)",
+    "url": "https://raw.githubusercontent.com/redis/redis/unstable/src/sds.c",
+    "filename": "tier1_redis_sds.c"
+  },
+  {
+    "id": "redis_dict_c",
+    "org": "Redis",
+    "tier": 1,
+    "kind": "text",
+    "license": "BSD-3-Clause",
+    "title": "Redis Hash Table & Incremental Rehashing (src/dict.c)",
+    "url": "https://raw.githubusercontent.com/redis/redis/unstable/src/dict.c",
+    "filename": "tier1_redis_dict.c"
+  },
+  {
+    "id": "redis_rax_c",
+    "org": "Redis",
+    "tier": 1,
+    "kind": "text",
+    "license": "BSD-2-Clause",
+    "title": "Redis Radix Tree (src/rax.c)",
+    "url": "https://raw.githubusercontent.com/redis/redis/unstable/src/rax.c",
+    "filename": "tier1_redis_rax.c"
+  },
+  {
+    "id": "redis_listpack_c",
+    "org": "Redis",
+    "tier": 1,
+    "kind": "text",
+    "license": "BSD-3-Clause",
+    "title": "Redis Compact Packed Array (src/listpack.c)",
+    "url": "https://raw.githubusercontent.com/redis/redis/unstable/src/listpack.c",
+    "filename": "tier1_redis_listpack.c"
+  },
+  {
+    "id": "rfc_768_udp",
+    "org": "IETF",
+    "tier": 1,
+    "kind": "text",
+    "license": "IETF Public Standard",
+    "title": "RFC 768 — User Datagram Protocol (UDP)",
+    "url": "https://www.rfc-editor.org/rfc/rfc768.txt",
+    "filename": "tier1_ietf_rfc768_udp.txt"
+  },
+  {
+    "id": "rfc_791_ipv4",
+    "org": "IETF",
+    "tier": 1,
+    "kind": "text",
+    "license": "IETF Public Standard",
+    "title": "RFC 791 — Internet Protocol (IPv4)",
+    "url": "https://www.rfc-editor.org/rfc/rfc791.txt",
+    "filename": "tier1_ietf_rfc791_ipv4.txt"
+  },
+  {
+    "id": "rfc_1035_dns",
+    "org": "IETF",
+    "tier": 1,
+    "kind": "text",
+    "license": "IETF Public Standard",
+    "title": "RFC 1035 — Domain Names (DNS)",
+    "url": "https://www.rfc-editor.org/rfc/rfc1035.txt",
+    "filename": "tier1_ietf_rfc1035_dns.txt"
+  },
+  {
+    "id": "rfc_8200_ipv6",
+    "org": "IETF",
+    "tier": 1,
+    "kind": "text",
+    "license": "IETF Public Standard",
+    "title": "RFC 8200 — Internet Protocol Version 6 (IPv6)",
+    "url": "https://www.rfc-editor.org/rfc/rfc8200.txt",
+    "filename": "tier1_ietf_rfc8200_ipv6.txt"
+  },
+  {
+    "id": "rfc_9293_tcp",
+    "org": "IETF",
+    "tier": 1,
+    "kind": "text",
+    "license": "IETF Public Standard",
+    "title": "RFC 9293 — Transmission Control Protocol (TCP)",
+    "url": "https://www.rfc-editor.org/rfc/rfc9293.txt",
+    "filename": "tier1_ietf_rfc9293_tcp.txt"
+  },
+  {
+    "id": "rfc_9110_http",
+    "org": "IETF",
+    "tier": 1,
+    "kind": "text",
+    "license": "IETF Public Standard",
+    "title": "RFC 9110 — HTTP Semantics",
+    "url": "https://www.rfc-editor.org/rfc/rfc9110.txt",
+    "filename": "tier1_ietf_rfc9110_http.txt"
+  },
+  {
+    "id": "little_book_semaphores_pdf",
+    "org": "Green Tea Press",
+    "tier": 1,
+    "kind": "pdf",
+    "license": "CC BY-NC-SA (Allen B. Downey)",
+    "title": "The Little Book of Semaphores (Full Concurrency Textbook PDF)",
+    "url": "https://greenteapress.com/semaphores/LittleBookOfSemaphores.pdf",
+    "filename": "tier1_little_book_of_semaphores.pdf"
+  },
+  {
+    "id": "drepper_cpu_memory_pdf",
+    "org": "Red Hat / FreeBSD",
+    "tier": 2,
+    "kind": "pdf",
+    "license": "GFDL / Open Paper (Ulrich Drepper)",
+    "title": "What Every Programmer Should Know About Memory (114-Page PDF)",
+    "url": "https://people.freebsd.org/~lstewart/articles/cpumemory.pdf",
+    "filename": "tier2_drepper_cpu_memory.pdf"
+  },
+  {
+    "id": "xv6_readme",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT 6.1810 xv6-riscv README",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/README",
+    "filename": "tier2_mit_xv6_readme.txt"
+  },
+  {
+    "id": "xv6_vm_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Virtual Memory (kernel/vm.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/vm.c",
+    "filename": "tier2_mit_xv6_vm.c"
+  },
+  {
+    "id": "xv6_proc_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Process Scheduler (kernel/proc.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/proc.c",
+    "filename": "tier2_mit_xv6_proc.c"
+  },
+  {
+    "id": "xv6_kalloc_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Physical Page Allocator (kernel/kalloc.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/kalloc.c",
+    "filename": "tier2_mit_xv6_kalloc.c"
+  },
+  {
+    "id": "xv6_trap_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Traps & Interrupts (kernel/trap.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/trap.c",
+    "filename": "tier2_mit_xv6_trap.c"
+  },
+  {
+    "id": "xv6_syscall_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Syscall Dispatch (kernel/syscall.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/syscall.c",
+    "filename": "tier2_mit_xv6_syscall.c"
+  },
+  {
+    "id": "xv6_sysproc_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Process Syscalls (kernel/sysproc.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/sysproc.c",
+    "filename": "tier2_mit_xv6_sysproc.c"
+  },
+  {
+    "id": "xv6_spinlock_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Spinlocks (kernel/spinlock.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/spinlock.c",
+    "filename": "tier2_mit_xv6_spinlock.c"
+  },
+  {
+    "id": "xv6_sleeplock_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Sleeplocks (kernel/sleeplock.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/sleeplock.c",
+    "filename": "tier2_mit_xv6_sleeplock.c"
+  },
+  {
+    "id": "xv6_pipe_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Kernel Pipes (kernel/pipe.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/pipe.c",
+    "filename": "tier2_mit_xv6_pipe.c"
+  },
+  {
+    "id": "xv6_exec_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv ELF Loader / exec (kernel/exec.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/exec.c",
+    "filename": "tier2_mit_xv6_exec.c"
+  },
+  {
+    "id": "xv6_file_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv File Descriptor Layer (kernel/file.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/file.c",
+    "filename": "tier2_mit_xv6_file.c"
+  },
+  {
+    "id": "xv6_bio_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Buffer Cache (kernel/bio.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/bio.c",
+    "filename": "tier2_mit_xv6_bio.c"
+  },
+  {
+    "id": "xv6_log_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv Crash-Safe Logging (kernel/log.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/log.c",
+    "filename": "tier2_mit_xv6_log.c"
+  },
+  {
+    "id": "xv6_fs_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv File System (kernel/fs.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/fs.c",
+    "filename": "tier2_mit_xv6_fs.c"
+  },
+  {
+    "id": "xv6_virtio_disk_c",
+    "org": "MIT",
+    "tier": 2,
+    "kind": "text",
+    "license": "MIT License",
+    "title": "MIT xv6-riscv VirtIO Disk Driver (kernel/virtio_disk.c)",
+    "url": "https://raw.githubusercontent.com/mit-pdos/xv6-riscv/riscv/kernel/virtio_disk.c",
+    "filename": "tier2_mit_xv6_virtio_disk.c"
+  },
+  {
+    "id": "linux_memory_barriers",
+    "org": "Linux Foundation",
+    "tier": 2,
+    "kind": "text",
+    "license": "GPL-2.0 Docs (Linux Kernel)",
+    "title": "Linux Kernel Memory Barriers (memory-barriers.txt)",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/master/Documentation/memory-barriers.txt",
+    "filename": "tier2_linux_memory_barriers.txt"
+  },
+  {
+    "id": "linux_locking_types",
+    "org": "Linux Foundation",
+    "tier": 2,
+    "kind": "text",
+    "license": "GPL-2.0 Docs (Linux Kernel)",
+    "title": "Linux Kernel Lock Types & Rules (locktypes.rst)",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/master/Documentation/locking/locktypes.rst",
+    "filename": "tier2_linux_locktypes.txt"
+  },
+  {
+    "id": "linux_mm_concepts",
+    "org": "Linux Foundation",
+    "tier": 2,
+    "kind": "text",
+    "license": "GPL-2.0 Docs (Linux Kernel)",
+    "title": "Linux Memory Management Concepts (mm/concepts.rst)",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/master/Documentation/admin-guide/mm/concepts.rst",
+    "filename": "tier2_linux_mm_concepts.txt"
+  },
+  {
+    "id": "linux_bpf_qa",
+    "org": "Linux Foundation",
+    "tier": 2,
+    "kind": "text",
+    "license": "GPL-2.0 Docs (Linux Kernel)",
+    "title": "Linux eBPF Design & Verifier Architecture (bpf_design_qa.rst)",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/master/Documentation/bpf/bpf_design_qa.rst",
+    "filename": "tier2_linux_bpf_qa.txt"
+  },
+  {
+    "id": "nasa_jpl_p10_pdf",
+    "org": "NASA JPL",
+    "tier": 2,
+    "kind": "pdf",
+    "license": "Public Research / NASA JPL",
+    "title": "NASA JPL Power of Ten Rules (Holzmann PDF)",
+    "url": "https://raw.githubusercontent.com/stanislaw/awesome-safety-critical/master/Backup/P10.pdf",
+    "filename": "tier2_nasa_jpl_p10.pdf"
+  },
+  {
+    "id": "nasa_jpl_c_std_pdf",
+    "org": "NASA JPL",
+    "tier": 2,
+    "kind": "pdf",
+    "license": "Public NASA JPL Standard",
+    "title": "JPL Institutional Coding Standard for C (PDF)",
+    "url": "https://raw.githubusercontent.com/stanislaw/awesome-safety-critical/master/Backup/JPL_Coding_Standard_C.pdf",
+    "filename": "tier2_nasa_jpl_c_std.pdf"
+  },
+  {
+    "id": "nasa_se_handbook_pdf",
+    "org": "NASA",
+    "tier": 2,
+    "kind": "pdf",
+    "license": "U.S. Gov Public Domain (NASA)",
+    "title": "NASA Systems Engineering Handbook (SP-2016-6105 Rev2, NTRS Official)",
+    "url": "https://ntrs.nasa.gov/api/citations/20170001761/downloads/20170001761.pdf",
+    "filename": "tier2_nasa_se_handbook.pdf"
+  },
+  {
+    "id": "rfc_8446_tls13",
+    "org": "IETF",
+    "tier": 3,
+    "kind": "text",
+    "license": "IETF Public Standard",
+    "title": "RFC 8446 — Transport Layer Security (TLS 1.3)",
+    "url": "https://www.rfc-editor.org/rfc/rfc8446.txt",
+    "filename": "tier3_ietf_rfc8446_tls13.txt"
+  },
+  {
+    "id": "linux_self_protection",
+    "org": "Linux Foundation",
+    "tier": 3,
+    "kind": "text",
+    "license": "GPL-2.0 Docs (Linux Kernel)",
+    "title": "Linux Kernel Self-Protection (Security Hardening)",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/master/Documentation/security/self-protection.rst",
+    "filename": "tier3_linux_self_protection.txt"
+  },
+  {
+    "id": "linux_lsm",
+    "org": "Linux Foundation",
+    "tier": 3,
+    "kind": "text",
+    "license": "GPL-2.0 Docs (Linux Kernel)",
+    "title": "Linux Security Modules Framework (security/LSM.rst)",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/master/Documentation/security/LSM.rst",
+    "filename": "tier3_linux_lsm.txt"
+  },
+  {
+    "id": "owasp_c_hardening",
+    "org": "OWASP",
+    "tier": 3,
+    "kind": "text",
+    "license": "CC BY-SA 4.0 (OWASP)",
+    "title": "OWASP C-Based Toolchain Hardening Cheat Sheet",
+    "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/C-Based_Toolchain_Hardening_Cheat_Sheet.md",
+    "filename": "tier3_owasp_c_hardening.md"
+  },
+  {
+    "id": "owasp_cmd_injection",
+    "org": "OWASP",
+    "tier": 3,
+    "kind": "text",
+    "license": "CC BY-SA 4.0 (OWASP)",
+    "title": "OWASP OS Command Injection Defense Cheat Sheet",
+    "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md",
+    "filename": "tier3_owasp_cmd_injection.md"
+  },
+  {
+    "id": "owasp_input_validation",
+    "org": "OWASP",
+    "tier": 3,
+    "kind": "text",
+    "license": "CC BY-SA 4.0 (OWASP)",
+    "title": "OWASP Input Validation Cheat Sheet",
+    "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Input_Validation_Cheat_Sheet.md",
+    "filename": "tier3_owasp_input_validation.md"
+  },
+  {
+    "id": "owasp_crypto_storage",
+    "org": "OWASP",
+    "tier": 3,
+    "kind": "text",
+    "license": "CC BY-SA 4.0 (OWASP)",
+    "title": "OWASP Cryptographic Storage Cheat Sheet",
+    "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Cryptographic_Storage_Cheat_Sheet.md",
+    "filename": "tier3_owasp_crypto_storage.md"
+  },
+  {
+    "id": "owasp_sql_injection",
+    "org": "OWASP",
+    "tier": 3,
+    "kind": "text",
+    "license": "CC BY-SA 4.0 (OWASP)",
+    "title": "OWASP SQL Injection Prevention Cheat Sheet",
+    "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.md",
+    "filename": "tier3_owasp_sql_injection.md"
+  }
+]

@@ -1,0 +1,114 @@
+"""QLoRA 4-bit SFT script tuned for RTX 4050 Laptop GPU (6 GiB VRAM).
+
+Follows Dettmers et al. (arXiv:2305.14314) & Hu et al. (arXiv:2106.09685):
+- 4-bit NF4 base weights + double quantization + bf16 compute
+- Rank-16 LoRA on attention & MLP projections
+- Gradient checkpointing + paged_adamw_8bit optimizer
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="4-bit QLoRA SFT for systems engineering specialization.")
+    parser.add_argument("--model", default="Qwen/Qwen2.5-Coder-1.5B-Instruct")
+    parser.add_argument("--dataset", required=True, help="JSONL with {'text': ...} or {'prompt': ..., 'completion': ...}")
+    parser.add_argument("--output", default=".cache/lora_out")
+    parser.add_argument("--max-seq-len", type=int, default=1024)
+    parser.add_argument("--epochs", type=int, default=2)
+    parser.add_argument("--lr", type=float, default=2e-4)
+    parser.add_argument("--lora-r", type=int, default=16)
+    parser.add_argument("--lora-alpha", type=int, default=32)
+    args = parser.parse_args()
+
+    try:
+        import torch
+        from datasets import load_dataset
+        from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+        from transformers import (
+            AutoModelForCausalLM,
+            AutoTokenizer,
+            BitsAndBytesConfig,
+            DataCollatorForLanguageModeling,
+            Trainer,
+            TrainingArguments,
+        )
+    except ImportError as exc:
+        raise SystemExit(
+            "Install QLoRA deps inside E:\\SysHackAI\\.venv first:\n"
+            "  pip install transformers peft bitsandbytes datasets accelerate"
+        ) from exc
+
+    bnb_config = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_use_double_quant=True,
+        bnb_4bit_compute_dtype=torch.bfloat16,
+    )
+    tokenizer = AutoTokenizer.from_pretrained(args.model, use_fast=True)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+
+    model = AutoModelForCausalLM.from_pretrained(
+        args.model,
+        quantization_config=bnb_config,
+        device_map="auto",
+        torch_dtype=torch.bfloat16,
+    )
+    model = prepare_model_for_kbit_training(model)
+    lora_cfg = LoraConfig(
+        r=args.lora_r,
+        lora_alpha=args.lora_alpha,
+        lora_dropout=0.05,
+        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+        bias="none",
+        task_type="CAUSAL_LM",
+    )
+    model = get_peft_model(model, lora_cfg)
+    model.print_trainable_parameters()
+
+    ds = load_dataset("json", data_files=args.dataset, split="train")
+
+    def format_and_tok(row: dict) -> dict:
+        if "text" in row:
+            text = row["text"]
+        else:
+            text = f"{row['prompt']}\n{row['completion']}"
+        return tokenizer(text, truncation=True, max_length=args.max_seq_len)
+
+    tok_ds = ds.map(format_and_tok, remove_columns=ds.column_names)
+    out_dir = Path(args.output)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    train_args = TrainingArguments(
+        output_dir=str(out_dir),
+        per_device_train_batch_size=1,
+        gradient_accumulation_steps=8,
+        num_train_epochs=args.epochs,
+        learning_rate=args.lr,
+        lr_scheduler_type="cosine",
+        warmup_ratio=0.05,
+        bf16=torch.cuda.is_bf16_supported(),
+        gradient_checkpointing=True,
+        optim="paged_adamw_8bit",
+        logging_steps=10,
+        save_strategy="epoch",
+        report_to="none",
+    )
+    trainer = Trainer(
+        model=model,
+        args=train_args,
+        train_dataset=tok_ds,
+        data_collator=DataCollatorForLanguageModeling(tokenizer, mlm=False),
+    )
+    trainer.train()
+    model.save_pretrained(str(out_dir / "adapter"))
+    tokenizer.save_pretrained(str(out_dir / "adapter"))
+    print(f"[qlora] saved adapter to {out_dir / 'adapter'}")
+
+
+if __name__ == "__main__":
+    main()

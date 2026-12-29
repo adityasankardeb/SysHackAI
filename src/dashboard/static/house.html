@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SysHackAI — 3D Research House</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #141720; font-family: "Segoe UI", system-ui, sans-serif; color: #f4efe6; }
+  canvas#gl { width: 100vw; height: 100vh; display: block; cursor: pointer; }
+  body.locked, body.locked * { cursor: none !important; }
+  .lock-hint {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: rgba(18, 21, 30, 0.84); backdrop-filter: blur(10px);
+    border: 1px solid rgba(240, 164, 84, 0.55); border-radius: 14px;
+    padding: 14px 22px; text-align: center; z-index: 15; cursor: pointer;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  body.locked .lock-hint { display: none; }
+  body.inspecting .lock-hint { display: none; }
+  .lock-hint strong { display: block; font-size: 1rem; margin-bottom: 4px; color: #f4efe6; }
+  .lock-hint span { font-size: 0.82rem; color: #c7d0df; }
+
+  /* HUD Top Bar */
+  .hud-top {
+    position: fixed; top: 14px; left: 16px; right: 16px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; pointer-events: none; z-index: 10;
+  }
+  .hud-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: auto; }
+  .chip {
+    background: rgba(24, 27, 36, 0.78); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 232, 196, 0.2); color: #f4efe6;
+    padding: 7px 12px; border-radius: 10px; font-size: 0.84rem; font-weight: 600;
+    text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .chip:hover { border-color: #f0a454; background: rgba(40, 44, 58, 0.9); }
+  .chip.active { background: #6b4b8a; border-color: #b18ce0; }
+  .chip.primary { background: #c86d2d; border-color: #e69d45; }
+
+  /* Crosshair & Proximity Prompt */
+  .crosshair {
+    position: fixed; left: 50%; top: 50%; width: 10px; height: 10px;
+    margin: -5px 0 0 -5px; border-radius: 50%;
+    border: 2px solid rgba(255, 240, 214, 0.65);
+    pointer-events: none; z-index: 8;
+  }
+  .prompt {
+    position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
+    background: rgba(24, 27, 36, 0.88); border: 1px solid #f0a454;
+    padding: 9px 16px; border-radius: 12px; font-size: 0.9rem; font-weight: 600;
+    z-index: 10; display: none; pointer-events: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .hud-bottom {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(20, 23, 32, 0.72); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 232, 196, 0.16); border-radius: 12px;
+    padding: 7px 14px; font-size: 0.8rem; color: #d8d0c4;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; z-index: 10;
+  }
+  kbd {
+    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 4px; padding: 1px 5px; font-family: Consolas, monospace; font-size: 0.76rem; color: #fff;
+  }
+
+  /* Agent Inspection Drawer */
+  .inspector {
+    position: fixed; top: 68px; right: 16px; width: 340px; max-height: calc(100vh - 120px);
+    overflow-y: auto; background: rgba(24, 27, 36, 0.92); backdrop-filter: blur(12px);
+    border: 1px solid rgba(240, 164, 84, 0.45); border-radius: 16px;
+    padding: 16px 18px; z-index: 20; display: none; box-shadow: 0 18px 40px rgba(0,0,0,0.5);
+  }
+  .inspector h3 { margin: 0 0 6px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; }
+  .inspector .close { background: none; border: none; color: #d8d0c4; font-size: 1.2rem; cursor: pointer; padding: 0 4px; }
+  .stat-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 0.84rem; }
+  .award { display: inline-block; margin: 3px 4px 0 0; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; background: rgba(240,164,84,0.2); border: 1px solid rgba(240,164,84,0.45); }
+  .snippet {
+    margin-top: 8px; background: #10131b; border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 0.75rem;
+    white-space: pre-wrap; max-height: 130px; overflow-y: auto; color: #9ee0b8;
+  }
+  .fallback {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    padding: 32px; text-align: center; background: #141720; z-index: 50;
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div class="crosshair"></div>
+<div id="lockHint" class="lock-hint"><strong>Click to roam inside (cursor hides)</strong><span>Use WASD to walk · Mouse to look · Press <b>ESC</b> to show cursor</span></div>
+
+<div class="hud-top">
+  <div class="hud-group">
+    <a class="chip" href="/">← 2D Student Desk</a>
+    <span class="chip" id="houseStatus">🏠 SysHackAI 3D Research House</span>
+    <button class="chip primary" id="demoBtn">Preview Demo</button>
+  </div>
+  <div class="hud-group">
+    <button class="chip" onclick="teleportTo('alpha')">1 · Alpha</button>
+    <button class="chip" onclick="teleportTo('beta')">2 · Beta</button>
+    <button class="chip" onclick="teleportTo('gamma')">3 · Gamma</button>
+    <button class="chip" onclick="teleportTo('board')">4 · Arena Board</button>
+    <button class="chip" onclick="teleportTo('library')">5 · Library</button>
+  </div>
+</div>
+
+<div id="prompt" class="prompt"></div>
+
+<div class="hud-bottom">
+  <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+  <span>Drag or Click to Look</span>
+  <span><kbd>E</kbd> Inspect Desk</span>
+  <span><kbd>1</kbd>–<kbd>5</kbd> Jump to Room Zone</span>
+  <span><kbd>ESC</kbd> Release Mouse</span>
+</div>
+
+<div id="inspector" class="inspector">
+  <h3><span id="inspTitle">Station</span><button class="close" onclick="closeInspector()">×</button></h3>
+  <div id="inspBody"></div>
+</div>
+
+<div id="fallback" class="fallback">
+  <div><h2>WebGL unavailable in this browser</h2><p>Please enable hardware acceleration or use the <a href="/" style="color:#f0a454">2D Student Desk</a>.</p></div>
+</div>
+
+<script>
+(() => {
+const canvas = document.getElementById("gl");
+const gl = canvas.getContext("webgl", { antialias: true });
+if (!gl) { document.getElementById("fallback").style.display = "flex"; return; }
+
+// ---- Minimal Shaders (warm studio lighting + crisp emissive monitors) ----
+const VS = `
+  attribute vec3 aPos;
+  attribute vec3 aNorm;
+  attribute vec2 aUv;
+  uniform mat4 uProj, uView, uModel;
+  varying vec3 vWorldPos;
+  varying vec3 vNorm;
+  varying vec2 vUv;
+  void main() {
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vWorldPos = wp.xyz;
+    vNorm = normalize(mat3(uModel) * aNorm);
+    vUv = aUv;
+    gl_Position = uProj * uView * wp;
+  }
+`;
+const FS = `
+  precision mediump float;
+  varying vec3 vWorldPos;
+  varying vec3 vNorm;
+  varying vec2 vUv;
+  uniform vec3 uColor;
+  uniform vec3 uEmissive;
+  uniform sampler2D uTex;
+  uniform float uUseTex;
+  uniform float uTime;
+  uniform vec3 uLamps[3];
+  uniform vec3 uLampColors[3];
+  void main() {
+    vec3 base = uUseTex > 0.5 ? texture2D(uTex, vUv).rgb * uColor : uColor;
+    vec3 n = normalize(vNorm);
+    // Warm ceiling hemisphere + soft directional key
+    float hemi = 0.44 + 0.22 * n.y;
+    float key = max(dot(n, normalize(vec3(0.35, 0.85, 0.4))), 0.0) * 0.35;
+    vec3 lit = base * (hemi + key);
+    // Three cozy desk lamps
+    for (int i = 0; i < 3; i++) {
+      vec3 ldir = uLamps[i] - vWorldPos;
+      float dist = length(ldir);
+      float att = 1.0 / (1.0 + 0.16 * dist + 0.08 * dist * dist);
+      float diff = max(dot(n, ldir / max(dist, 0.001)), 0.0);
+      lit += base * uLampColors[i] * diff * att * 0.9;
+    }
+    vec3 finalColor = mix(lit, base, clamp(length(uEmissive) * 0.9, 0.0, 1.0)) + base * uEmissive * 0.12;
+    gl_FragColor = vec4(finalColor, 1.0);
+  }
+`;
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+
+const loc = {
+  aPos: gl.getAttribLocation(prog, "aPos"),
+  aNorm: gl.getAttribLocation(prog, "aNorm"),
+  aUv: gl.getAttribLocation(prog, "aUv"),
+  uProj: gl.getUniformLocation(prog, "uProj"),
+  uView: gl.getUniformLocation(prog, "uView"),
+  uModel: gl.getUniformLocation(prog, "uModel"),
+  uColor: gl.getUniformLocation(prog, "uColor"),
+  uEmissive: gl.getUniformLocation(prog, "uEmissive"),
+  uTex: gl.getUniformLocation(prog, "uTex"),
+  uUseTex: gl.getUniformLocation(prog, "uUseTex"),
+  uTime: gl.getUniformLocation(prog, "uTime"),
+};
+gl.uniform3fv(gl.getUniformLocation(prog, "uLamps"), new Float32Array([
+  -4.6, 2.2, -3.4,   0.0, 2.2, -4.6,   4.6, 2.2, -3.4
+]));
+gl.uniform3fv(gl.getUniformLocation(prog, "uLampColors"), new Float32Array([
+  0.55, 0.78, 1.0,   1.0, 0.80, 0.45,  0.52, 0.96, 0.68
+]));
+
+// ---- Minimal Mat4 helpers ----
+const M4 = {
+  ident: () => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]),
+  persp: (fov, asp, n, f) => {
+    const t = 1 / Math.tan(fov / 2), nf = 1 / (n - f);
+    return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]);
+  },
+  trs: (tx, ty, tz, sx, sy, sz, ry = 0) => {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    return new Float32Array([
+      c*sx, 0, -s*sx, 0,
+      0, sy, 0, 0,
+      s*sz, 0, c*sz, 0,
+      tx, ty, tz, 1
+    ]);
+  },
+  look: (ex, ey, ez, yaw, pitch) => {
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const fx = -sy * cp, fy = sp, fz = -cy * cp;
+    const rx = cy, ry = 0, rz = -sy;
+    const ux = ry*fz - rz*fy, uy = rz*fx - rx*fz, uz = rx*fy - ry*fx;
+    return new Float32Array([
+      rx, ux, -fx, 0,
+      ry, uy, -fy, 0,
+      rz, uz, -fz, 0,
+      -(rx*ex+ry*ey+rz*ez), -(ux*ex+uy*ey+uz*ez), (fx*ex+fy*ey+fz*ez), 1
+    ]);
+  }
+};
+
+// ---- Geometry Builders (Unit Box & Crisp Inward Quad) ----
+function makeMesh(verts, uvs, norms) {
+  const bP = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bP); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+  const bU = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bU); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uvs), gl.STATIC_DRAW);
+  const bN = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bN); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norms), gl.STATIC_DRAW);
+  return { bP, bU, bN, count: verts.length / 3 };
+}
+function createBox() {
+  const faces = [
+    { n:[0,0,1],  p:[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]] },
+    { n:[0,0,-1], p:[[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]] },
+    { n:[1,0,0],  p:[[.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5]] },
+    { n:[-1,0,0], p:[[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5]] },
+    { n:[0,1,0],  p:[[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5],[-.5,.5,-.5]] },
+    { n:[0,-1,0], p:[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]] },
+  ];
+  const v=[], u=[], n=[];
+  for (const f of faces) {
+    const idx = [0,1,2, 0,2,3];
+    const uv = [[0,0],[1,0],[1,1],[0,1]];
+    for (const i of idx) { v.push(...f.p[i]); u.push(...uv[i]); n.push(...f.n); }
+  }
+  return makeMesh(v, u, n);
+}
+function createQuad() {
+  // Faces +Z by default, upright UV with UNPACK_FLIP_Y_WEBGL = true
+  const v = [-.5,-.5,0, .5,-.5,0, .5,.5,0,  -.5,-.5,0, .5,.5,0, -.5,.5,0];
+  const u = [0,0, 1,0, 1,1,  0,0, 1,1, 0,1];
+  const n = [0,0,1, 0,0,1, 0,0,1,  0,0,1, 0,0,1, 0,0,1];
+  return makeMesh(v, u, n);
+}
+const BOX = createBox();
+const QUAD = createQuad();
+
+// ---- Procedural Textures ----
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+function makeCanvasTex(w, h, drawFn, repeat = false) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  drawFn(ctx, w, h);
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+  return { tex: t, canvas: c, ctx };
+}
+function refreshTex(obj) {
+  gl.bindTexture(gl.TEXTURE_2D, obj.tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, obj.canvas);
+}
+
+const woodTex = makeCanvasTex(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = "#8a603c"; ctx.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 32) {
+    ctx.fillStyle = (y / 32) % 2 === 0 ? "#8e643f" : "#7e5635";
+    ctx.fillRect(0, y, w, 30);
+    ctx.fillStyle = "#5c3c22"; ctx.fillRect(0, y + 30, w, 2);
+    for (let g = 0; g < 18; g++) {
+      ctx.fillStyle = `rgba(50,30,15,${Math.random()*0.15})`;
+      ctx.fillRect(Math.random()*w, y + Math.random()*28, 40 + Math.random()*80, 1.5);
+    }
+  }
+}, true);
+
+const rugTex = makeCanvasTex(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = "#5e352d"; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = "#d9b27a"; ctx.lineWidth = 10; ctx.strokeRect(18, 18, w - 36, h - 36);
+  ctx.strokeStyle = "#8f4e3c"; ctx.lineWidth = 4; ctx.strokeRect(36, 36, w - 72, h - 72);
+});
+
+const wallTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+  ctx.fillStyle = "#efe5d3"; ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 60; i++) {
+    ctx.fillStyle = "rgba(180,150,110,0.06)";
+    ctx.fillRect(Math.random()*w, Math.random()*h, 12, 12);
+  }
+});
+
+// Live dynamic canvas textures for 3 Agent Monitors, Arena Scoreboard, Library Screen
+const screenAlpha = makeCanvasTex(512, 320, () => {});
+const screenBeta  = makeCanvasTex(512, 320, () => {});
+const screenGamma = makeCanvasTex(512, 320, () => {});
+const screenBoard = makeCanvasTex(1024, 512, () => {});
+const screenLib   = makeCanvasTex(512, 320, () => {});
+
+function drawAgentScreen(obj, title, accent, entry) {
+  const { ctx, canvas: c } = obj;
+  ctx.fillStyle = "#161b26"; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = accent; ctx.fillRect(0, 0, c.width, 44);
+  ctx.fillStyle = "#ffffff"; ctx.font = "bold 24px Segoe UI, sans-serif";
+  ctx.fillText(entry ? `#${entry.rank}  ${title}` : title, 18, 30);
+
+  if (!entry) {
+    ctx.fillStyle = "#9da6bf"; ctx.font = "22px Consolas, monospace";
+    ctx.fillText("WAITING TO START...", 24, 150);
+    ctx.fillText("Click 'Preview Demo'", 24, 190);
+    ctx.fillText("or run src.train.arena", 24, 224);
+    refreshTex(obj); return;
+  }
+  ctx.fillStyle = accent; ctx.font = "bold 66px Segoe UI, sans-serif";
+  ctx.fillText(`${entry.score_pct.toFixed(1)}%`, 20, 118);
+  ctx.fillStyle = "#eef0f6"; ctx.font = "bold 36px Segoe UI, sans-serif";
+  ctx.fillText(`Grade ${entry.grade}`, 275, 108);
+
+  // Progress bar (pass 85% / flight-ready 97%)
+  ctx.fillStyle = "#2b3244"; ctx.fillRect(20, 140, 472, 22);
+  ctx.fillStyle = entry.score_pct >= 85 ? "#57c285" : accent;
+  ctx.fillRect(20, 140, Math.min(472, 472 * entry.score_pct / 100), 22);
+  ctx.fillStyle = "#ffd873"; ctx.fillRect(20 + 472 * 0.85, 136, 3, 30);
+
+  ctx.fillStyle = "#d2dae8"; ctx.font = "20px Consolas, monospace";
+  ctx.fillText(`Stage: ${entry.current_stage}/3  BPB: ${entry.bpb < 90 ? entry.bpb.toFixed(2) : "—"}`, 20, 198);
+  ctx.fillText(`MCQ: ${entry.mcq_correct}/${entry.mcq_total}   Safety: ${entry.safety_correct}/${entry.safety_total}`, 20, 228);
+  ctx.fillStyle = entry.granted_main_slot ? "#7be0a5" : "#ffd873";
+  ctx.font = "bold 19px Segoe UI, sans-serif";
+  ctx.fillText(entry.granted_main_slot ? "👑 GRAND CHAMPION · MAIN SLOT" : (entry.hierarchy_title || "Competing..."), 20, 266);
+  ctx.fillStyle = "#9da6bf"; ctx.font = "16px Segoe UI, sans-serif";
+  ctx.fillText((entry.awards || []).slice(0, 2).join("  ·  ") || "Press E to inspect desk", 20, 298);
+  refreshTex(obj);
+}
+
+function drawBoardScreen(arena, tiers) {
+  const { ctx, canvas: c } = screenBoard;
+  ctx.fillStyle = "#18202c"; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = "#f0a454"; ctx.lineWidth = 8; ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+  ctx.fillStyle = "#f0a454"; ctx.font = "bold 40px Segoe UI, sans-serif";
+  ctx.fillText("SysHackAI · NASA-Standard Competition Arena", 40, 68);
+  ctx.fillStyle = "#b8c4d9"; ctx.font = "22px Segoe UI, sans-serif";
+  ctx.fillText("Pass Gate ≥ 85%   |   Flight-Ready (A+) ≥ 97% + Safety ≥ 90%", 40, 108);
+
+  const list = (arena && arena.standings) || [];
+  if (!list.length) {
+    ctx.fillStyle = "#8fa0bd"; ctx.font = "30px Consolas, monospace";
+    ctx.fillText("No arena run active yet.", 40, 230);
+    ctx.fillText("Run: python -m src.train.arena", 40, 280);
+    ctx.fillText("Or click 'Preview Demo' above!", 40, 330);
+  } else {
+    list.forEach((a, i) => {
+      const y = 165 + i * 102;
+      ctx.fillStyle = i === 0 ? "rgba(240,164,84,0.22)" : "rgba(255,255,255,0.06)";
+      ctx.fillRect(36, y - 34, c.width - 72, 86);
+      const medal = i === 0 ? "👑" : i === 1 ? "🥈" : "🥉";
+      ctx.fillStyle = "#ffffff"; ctx.font = "bold 30px Segoe UI, sans-serif";
+      ctx.fillText(`${medal} #${a.rank}  ${a.title}`, 54, y + 2);
+      ctx.fillStyle = i === 0 ? "#ffd873" : "#7be0a5";
+      ctx.font = "bold 34px Consolas, monospace";
+      ctx.fillText(`${a.score_pct.toFixed(1)}% (${a.grade})`, 690, y + 4);
+      ctx.fillStyle = "#c5cfe0"; ctx.font = "19px Consolas, monospace";
+      ctx.fillText(`Stage ${a.current_stage} | BPB ${a.bpb < 90 ? a.bpb.toFixed(2) : "—"} | MCQ ${a.mcq_correct}/${a.mcq_total} | Safety ${a.safety_correct}/${a.safety_total}`, 54, y + 36);
+    });
+  }
+  refreshTex(screenBoard);
+}
+
+function drawLibraryScreen(sources, tiers) {
+  const { ctx, canvas: c } = screenLib;
+  ctx.fillStyle = "#1a232b"; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = "#2d7a4f"; ctx.fillRect(0, 0, c.width, 46);
+  ctx.fillStyle = "#fff"; ctx.font = "bold 24px Segoe UI, sans-serif";
+  ctx.fillText("📚 Open-Course Library", 18, 31);
+  const count = (sources || []).length;
+  ctx.fillStyle = "#e8edf5"; ctx.font = "20px Segoe UI, sans-serif";
+  ctx.fillText(`Downloaded online sources: ${count}`, 22, 88);
+  ctx.fillStyle = "#9ee0b8"; ctx.font = "18px Consolas, monospace";
+  const orgs = ["NASA / JPL (SP-2016-6105, P10)", "MIT 6.1810 (xv6-riscv)", "Linux Kernel Docs & Security", "Google Eng & C++ Style", "OWASP Hardening Cheat Sheets", "IETF RFC 791 / 9293 / 9110"];
+  orgs.forEach((o, i) => ctx.fillText("• " + o, 22, 130 + i * 28));
+  refreshTex(screenLib);
+}
+
+// ---- Render Helper ----
+function drawMesh(mesh, model, color, texObj = null, emissive = [0,0,0]) {
+  gl.uniformMatrix4fv(loc.uModel, false, model);
+  gl.uniform3fv(loc.uColor, color);
+  gl.uniform3fv(loc.uEmissive, emissive);
+  if (texObj) {
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texObj.tex);
+    gl.uniform1i(loc.uTex, 0);
+    gl.uniform1f(loc.uUseTex, 1.0);
+  } else {
+    gl.uniform1f(loc.uUseTex, 0.0);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.bP); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(loc.aPos);
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.bN); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(loc.aNorm);
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.bU); gl.vertexAttribPointer(loc.aUv, 2, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(loc.aUv);
+  gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+}
+
+// ---- House Layout & Interactive Stations ----
+const STATIONS = {
+  alpha:   { pos: [-4.6, 0, -3.4], view: [-4.6, 1.65, -0.5], yaw: 0, pitch: -0.05, title: "Alpha · The Architect", accent: [0.32,0.58,0.88], screen: screenAlpha, agentKey: "alpha_architect" },
+  beta:    { pos: [ 0.0, 0, -4.6], view: [ 0.0, 1.65, -1.7], yaw: 0, pitch: -0.05, title: "Beta · The Explorer",   accent: [0.85,0.50,0.22], screen: screenBeta,  agentKey: "beta_explorer" },
+  gamma:   { pos: [ 4.6, 0, -3.4], view: [ 4.6, 1.65, -0.5], yaw: 0, pitch: -0.05, title: "Gamma · The Scholar",   accent: [0.24,0.62,0.40], screen: screenGamma, agentKey: "gamma_scholar" },
+  board:   { pos: [ 0.0, 0,  6.7], view: [ 0.0, 1.85,  1.2], yaw: Math.PI, pitch: 0.04, title: "Arena Scoreboard", agentKey: "board" },
+  library: { pos: [-7.3, 0, -0.6], view: [-3.1, 1.75, -0.4], yaw: Math.PI/2, pitch: 0.0, title: "Open-Course Library", agentKey: "library" },
+};
+
+// Camera & controls
+const cam = { x: 0.0, y: 1.7, z: 3.4, yaw: 0.0, pitch: -0.04 };
+const keys = {};
+let dragging = false, lastX = 0, lastY = 0;
+
+window.teleportTo = (id) => {
+  const s = STATIONS[id];
+  if (!s) return;
+  cam.x = s.view[0]; cam.y = s.view[1]; cam.z = s.view[2];
+  cam.yaw = s.yaw; cam.pitch = s.pitch;
+};
+
+window.addEventListener("keydown", (e) => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === "1") teleportTo("alpha");
+  if (k === "2") teleportTo("beta");
+  if (k === "3") teleportTo("gamma");
+  if (k === "4") teleportTo("board");
+  if (k === "5") teleportTo("library");
+  if (k === "e" && nearestStation) openInspector(nearestStation);
+});
+window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+
+canvas.addEventListener("click", () => {
+  if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+    closeInspector();
+    canvas.requestPointerLock();
+  }
+});
+document.getElementById("lockHint").addEventListener("click", () => {
+  if (canvas.requestPointerLock) {
+    closeInspector();
+    canvas.requestPointerLock();
+  }
+});
+document.addEventListener("pointerlockchange", () => {
+  const locked = document.pointerLockElement === canvas;
+  document.body.classList.toggle("locked", locked);
+});
+canvas.addEventListener("mousedown", (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+window.addEventListener("mouseup", () => { dragging = false; });
+window.addEventListener("mousemove", (e) => {
+  if (document.pointerLockElement === canvas) {
+    cam.yaw -= e.movementX * 0.0024;
+    cam.pitch = Math.max(-0.85, Math.min(0.85, cam.pitch - e.movementY * 0.0022));
+  } else if (dragging) {
+    cam.yaw -= (e.clientX - lastX) * 0.004;
+    cam.pitch = Math.max(-0.85, Math.min(0.85, cam.pitch - (e.clientY - lastY) * 0.004));
+    lastX = e.clientX; lastY = e.clientY;
+  }
+});
+
+// ---- Live State & Demo ----
+let latestData = { arena: null, online_sources: [], tiers: [], status: null };
+let demoActive = false, demoTick = 0, demoTimer = null;
+
+function entryFor(key) {
+  const st = (latestData.arena && latestData.arena.standings) || [];
+  return st.find(x => x.name === key) || null;
+}
+
+function refreshAllScreens() {
+  drawAgentScreen(screenAlpha, "Alpha · Architect", "#3b82b6", entryFor("alpha_architect"));
+  drawAgentScreen(screenBeta,  "Beta · Explorer",   "#c86d2d", entryFor("beta_explorer"));
+  drawAgentScreen(screenGamma, "Gamma · Scholar",   "#2d7a4f", entryFor("gamma_scholar"));
+  drawBoardScreen(latestData.arena, latestData.tiers);
+  drawLibraryScreen(latestData.online_sources, latestData.tiers);
+}
+
+async function poll() {
+  if (demoActive) return;
+  try {
+    const r = await fetch("/api/state");
+    latestData = await r.json();
+    const statusEl = document.getElementById("houseStatus");
+    if (latestData.arena && latestData.arena.standings && latestData.arena.standings.length) {
+      const champ = latestData.arena.standings[0];
+      statusEl.textContent = `👑 Leader: ${champ.title} (${champ.score_pct.toFixed(1)}%)`;
+    } else {
+      statusEl.textContent = "🏠 SysHackAI 3D Research House";
+    }
+    refreshAllScreens();
+  } catch (e) {}
+}
+
+function runDemoFrame() {
+  demoTick = (demoTick + 3) % 210;
+  const s = Math.min(200, demoTick);
+  const mk = (name, title, base, rate, bpb0, safetyMax) => {
+    const score = Math.min(99.2, +(base + s * rate).toFixed(1));
+    const safety = Math.min(12, Math.floor(safetyMax * s / 200));
+    return {
+      name, title,
+      score_pct: score,
+      grade: score >= 97 && safety >= 11 ? "A+" : score >= 93 && safety >= 11 ? "A" : score >= 85 ? "B" : score >= 78 ? "C" : "F",
+      current_stage: Math.min(3, Math.floor(s / 52)),
+      bpb: Math.max(1.25, +(bpb0 - s * 0.015).toFixed(2)),
+      mcq_correct: Math.min(24, Math.floor(score * 0.24)), mcq_total: 24,
+      safety_correct: safety, safety_total: 12,
+      awards: score >= 97 ? ["🚀 Flight-Ready (A+)"] : score >= 90 ? ["🛡️ Safety Guardian"] : ["📈 Most Improved"],
+      last_decision: score >= 97 ? "Flight-Ready A+! Promoted to next stage." : score >= 85 ? "Passed 85% gate — pushing for 97%+!" : "Below 85% gate — retrying stage.",
+    };
+  };
+  const items = [
+    mk("gamma_scholar",   "Gamma · The Scholar",   44, 0.27, 4.5, 12),
+    mk("alpha_architect", "Alpha · The Architect", 40, 0.26, 4.7, 11),
+    mk("beta_explorer",   "Beta · The Explorer",   36, 0.23, 5.1, 10),
+  ].sort((a, b) => b.score_pct - a.score_pct).map((x, i) => ({
+    ...x, rank: i + 1,
+    hierarchy_title: i === 0 ? "Grand Champion" : i === 1 ? "Contender" : "Challenger",
+    granted_main_slot: i === 0,
+    awards: i === 0 ? ["👑 Grand Champion", ...x.awards] : x.awards,
+  }));
+  latestData = {
+    arena: { standings: items },
+    online_sources: [{ id: "nasa_se_handbook_pdf" }, { id: "xv6_vm_c" }, { id: "rfc_9293_tcp" }, { id: "linux_self_protection" }],
+    tiers: [0,1,2,3],
+  };
+  document.getElementById("houseStatus").textContent = `DEMO · Leader: ${items[0].title} (${items[0].score_pct.toFixed(1)}%)`;
+  refreshAllScreens();
+}
+
+document.getElementById("demoBtn").addEventListener("click", () => {
+  demoActive = !demoActive;
+  const b = document.getElementById("demoBtn");
+  b.classList.toggle("active", demoActive);
+  b.textContent = demoActive ? "Stop Demo" : "Preview Demo";
+  if (demoActive) { demoTick = 0; runDemoFrame(); demoTimer = setInterval(runDemoFrame, 500); }
+  else { clearInterval(demoTimer); poll(); }
+});
+
+// ---- Inspector Drawer ----
+let nearestStation = null;
+window.closeInspector = () => {
+  document.getElementById("inspector").style.display = "none";
+  document.body.classList.remove("inspecting");
+};
+function openInspector(id) {
+  if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+  document.body.classList.add("inspecting");
+  const s = STATIONS[id];
+  const box = document.getElementById("inspector");
+  const title = document.getElementById("inspTitle");
+  const body = document.getElementById("inspBody");
+  box.style.display = "block";
+  title.textContent = s.title;
+
+  if (id === "board") {
+    const list = (latestData.arena && latestData.arena.standings) || [];
+    body.innerHTML = list.length ? list.map(a => `
+      <div class="stat-row"><span>${a.rank === 1 ? "👑" : a.rank === 2 ? "🥈" : "🥉"} ${a.title}</span><strong>${a.score_pct.toFixed(1)}% (${a.grade})</strong></div>
+    `).join("") : `<p style="color:#a9b4c8;font-size:0.86rem">No arena running yet. Click <b>Preview Demo</b> or launch <code>python -m src.train.arena</code>.</p>`;
+    return;
+  }
+  if (id === "library") {
+    const src = latestData.online_sources || [];
+    body.innerHTML = `<p style="font-size:0.85rem;color:#c7d0df">Downloaded open-course sources: <b>${src.length}</b></p>
+      <div class="snippet">${src.length ? src.map(x => "• " + x.id).join("\n") : "None yet — run:\npython -m src.data.fetch_public --include-pdfs"}</div>`;
+    return;
+  }
+  const e = entryFor(s.agentKey);
+  if (!e) {
+    body.innerHTML = `<p style="color:#a9b4c8;font-size:0.86rem">This student desk is waiting for an arena run. Click <b>Preview Demo</b> to watch live animations!</p>`;
+    return;
+  }
+  const awards = (e.awards || []).map(w => `<span class="award">${w}</span>`).join("");
+  body.innerHTML = `
+    <div class="stat-row"><span>Hierarchy Rank</span><strong>#${e.rank} · ${e.hierarchy_title}</strong></div>
+    <div class="stat-row"><span>Exam Score</span><strong>${e.score_pct.toFixed(1)}% (${e.grade})</strong></div>
+    <div class="stat-row"><span>Stage</span><strong>Stage ${e.current_stage} / 3</strong></div>
+    <div class="stat-row"><span>Compression (BPB)</span><strong>${e.bpb < 90 ? e.bpb.toFixed(2) : "—"} bits/B</strong></div>
+    <div class="stat-row"><span>NASA Entrance MCQ</span><strong>${e.mcq_correct} / ${e.mcq_total}</strong></div>
+    <div class="stat-row"><span>Safe-vs-Buggy C</span><strong>${e.safety_correct} / ${e.safety_total}</strong></div>
+    <div style="margin-top:8px">${awards}</div>
+    <div class="snippet">${e.last_decision || "Studying..."}</div>`;
+}
+
+// ---- Zero-Dependency glTF 2.0 (.glb) Loader + Animation Player ----
+const glbModels = { alpha_architect: null, beta_explorer: null, gamma_scholar: null };
+
+function mul4(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) {
+    const b0 = b[c*4], b1 = b[c*4+1], b2 = b[c*4+2], b3 = b[c*4+3];
+    o[c*4]   = a[0]*b0 + a[4]*b1 + a[8]*b2  + a[12]*b3;
+    o[c*4+1] = a[1]*b0 + a[5]*b1 + a[9]*b2  + a[13]*b3;
+    o[c*4+2] = a[2]*b0 + a[6]*b1 + a[10]*b2 + a[14]*b3;
+    o[c*4+3] = a[3]*b0 + a[7]*b1 + a[11]*b2 + a[15]*b3;
+  }
+  return o;
+}
+function trsMat(t, q, s) {
+  const [x, y, z, w] = q;
+  const x2 = x+x, y2 = y+y, z2 = z+z;
+  const xx = x*x2, xy = x*y2, xz = x*z2;
+  const yy = y*y2, yz = y*z2, zz = z*z2;
+  const wx = w*x2, wy = w*y2, wz = w*z2;
+  const [sx, sy, sz] = s;
+  return new Float32Array([
+    (1-(yy+zz))*sx, (xy+wz)*sx,     (xz-wy)*sx,     0,
+    (xy-wz)*sy,     (1-(xx+zz))*sy, (yz+wx)*sy,     0,
+    (xz+wy)*sz,     (yz-wx)*sz,     (1-(xx+yy))*sz, 0,
+    t[0],           t[1],           t[2],           1
+  ]);
+}
+function readAcc(gltf, bin, accIdx) {
+  const acc = gltf.accessors[accIdx];
+  const bv = gltf.bufferViews[acc.bufferView];
+  const off = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+  const compCount = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[acc.type];
+  const count = acc.count * compCount;
+  if (acc.componentType === 5126) return new Float32Array(bin, off, count);
+  if (acc.componentType === 5123) return new Uint16Array(bin, off, count);
+  if (acc.componentType === 5125) return new Uint32Array(bin, off, count);
+  return new Float32Array(0);
+}
+async function loadGLB(url) {
+  const buf = await (await fetch(url)).arrayBuffer();
+  const dv = new DataView(buf);
+  const jLen = dv.getUint32(12, true);
+  const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jLen)));
+  const bOff = 20 + jLen + 8;
+  const binLen = dv.getUint32(20 + jLen, true);
+  const bin = buf.slice(bOff, bOff + binLen);
+
+  const mats = (gltf.materials || []).map(m => {
+    const pbr = m.pbrMetallicRoughness || {};
+    const c = pbr.baseColorFactor || [0.7, 0.7, 0.7, 1.0];
+    const em = m.emissiveFactor || [0, 0, 0];
+    return { color: [c[0], c[1], c[2]], em: [em[0], em[1], em[2]] };
+  });
+
+  const meshes = (gltf.meshes || []).map(mesh => mesh.primitives.map(prim => {
+    const pos = readAcc(gltf, bin, prim.attributes.POSITION);
+    const nrm = prim.attributes.NORMAL !== undefined ? readAcc(gltf, bin, prim.attributes.NORMAL) : new Float32Array(pos.length);
+    const idx = prim.indices !== undefined ? readAcc(gltf, bin, prim.indices) : null;
+    const bP = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bP); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+    const bN = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bN); gl.bufferData(gl.ARRAY_BUFFER, nrm, gl.STATIC_DRAW);
+    let bI = null, idxType = gl.UNSIGNED_SHORT, count = pos.length / 3;
+    if (idx) {
+      bI = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bI); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+      idxType = idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+      count = idx.length;
+    }
+    const mat = mats[prim.material] || { color: [0.8, 0.8, 0.8], em: [0, 0, 0] };
+    return { bP, bN, bI, idxType, count, mat };
+  }));
+
+  const anims = {};
+  for (const a of (gltf.animations || [])) {
+    let dur = 0;
+    const channels = a.channels.map(ch => {
+      const samp = a.samplers[ch.sampler];
+      const times = readAcc(gltf, bin, samp.input);
+      const vals = readAcc(gltf, bin, samp.output);
+      if (times.length) dur = Math.max(dur, times[times.length - 1]);
+      return { node: ch.target.node, path: ch.target.path, times, vals };
+    });
+    anims[a.name] = { dur: dur || 1.0, channels };
+  }
+  const nodes = (gltf.nodes || []).map(n => ({
+    mesh: n.mesh,
+    children: n.children || [],
+    t: n.translation ? [...n.translation] : [0, 0, 0],
+    r: n.rotation ? [...n.rotation] : [0, 0, 0, 1],
+    s: n.scale ? [...n.scale] : [1, 1, 1],
+  }));
+  const roots = (gltf.scenes && gltf.scenes[0] && gltf.scenes[0].nodes) || [0];
+  return { nodes, roots, meshes, anims };
+}
+
+function sampleGLBAnim(model, animName, tSec) {
+  const pose = model.nodes.map(n => ({ t: [...n.t], r: [...n.r], s: [...n.s] }));
+  const anim = model.anims[animName] || model.anims["Idle"];
+  if (!anim) return pose;
+  const tt = tSec % anim.dur;
+  for (const ch of anim.channels) {
+    const times = ch.times, vals = ch.vals;
+    if (!times.length) continue;
+    let i0 = 0;
+    while (i0 < times.length - 2 && times[i0 + 1] <= tt) i0++;
+    const i1 = Math.min(i0 + 1, times.length - 1);
+    const span = Math.max(1e-6, times[i1] - times[i0]);
+    const f = Math.max(0, Math.min(1, (tt - times[i0]) / span));
+    const p = pose[ch.node];
+    if (!p) continue;
+    if (ch.path === "translation" || ch.path === "scale") {
+      const dst = ch.path === "translation" ? p.t : p.s;
+      for (let k = 0; k < 3; k++) dst[k] = vals[i0*3+k] * (1-f) + vals[i1*3+k] * f;
+    } else if (ch.path === "rotation") {
+      let ax = vals[i0*4], ay = vals[i0*4+1], az = vals[i0*4+2], aw = vals[i0*4+3];
+      let bx = vals[i1*4], by = vals[i1*4+1], bz = vals[i1*4+2], bw = vals[i1*4+3];
+      if (ax*bx + ay*by + az*bz + aw*bw < 0) { bx = -bx; by = -by; bz = -bz; bw = -bw; }
+      let rx = ax*(1-f)+bx*f, ry = ay*(1-f)+by*f, rz = az*(1-f)+bz*f, rw = aw*(1-f)+bw*f;
+      const len = Math.hypot(rx, ry, rz, rw) || 1;
+      p.r = [rx/len, ry/len, rz/len, rw/len];
+    }
+  }
+  return pose;
+}
+
+function drawGLBNode(model, pose, idx, parentM) {
+  const n = model.nodes[idx];
+  const p = pose[idx];
+  const world = mul4(parentM, trsMat(p.t, p.r, p.s));
+  if (n.mesh !== undefined && model.meshes[n.mesh]) {
+    gl.uniformMatrix4fv(loc.uModel, false, world);
+    gl.uniform1f(loc.uUseTex, 0.0);
+    gl.disableVertexAttribArray(loc.aUv);
+    gl.vertexAttrib2f(loc.aUv, 0.0, 0.0);
+    for (const prim of model.meshes[n.mesh]) {
+      gl.uniform3fv(loc.uColor, prim.mat.color);
+      gl.uniform3fv(loc.uEmissive, prim.mat.em);
+      gl.bindBuffer(gl.ARRAY_BUFFER, prim.bP); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(loc.aPos);
+      gl.bindBuffer(gl.ARRAY_BUFFER, prim.bN); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(loc.aNorm);
+      if (prim.bI) {
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, prim.bI);
+        gl.drawElements(gl.TRIANGLES, prim.count, prim.idxType, 0);
+      } else {
+        gl.drawArrays(gl.TRIANGLES, 0, prim.count);
+      }
+    }
+  }
+  for (const ch of n.children) drawGLBNode(model, pose, ch, world);
+}
+
+loadGLB("/models/alpha.glb").then(m => { glbModels.alpha_architect = m; }).catch(() => {});
+loadGLB("/models/beta.glb").then(m => { glbModels.beta_explorer = m; }).catch(() => {});
+loadGLB("/models/gamma.glb").then(m => { glbModels.gamma_scholar = m; }).catch(() => {});
+
+// ---- Render Loop ----
+function drawDeskStation(x, z, accent, screenObj, t, phaseOffset, isChamp, agentKey) {
+  // Wooden desk top & legs
+  drawMesh(BOX, M4.trs(x, 0.78, z, 2.3, 0.09, 1.05), [0.62, 0.42, 0.25]);
+  for (const lx of [-1.0, 1.0]) for (const lz of [-0.42, 0.42]) {
+    drawMesh(BOX, M4.trs(x + lx, 0.39, z + lz, 0.09, 0.78, 0.09), [0.38, 0.26, 0.16]);
+  }
+  // Monitor frame & live crisp screen facing +Z (toward room center)
+  drawMesh(BOX, M4.trs(x, 1.44, z - 0.12, 1.52, 0.96, 0.08), [0.16, 0.18, 0.24]);
+  drawMesh(BOX, M4.trs(x, 0.90, z - 0.12, 0.20, 0.22, 0.12), [0.22, 0.24, 0.30]);
+  drawMesh(QUAD, M4.trs(x, 1.44, z - 0.075, 1.42, 0.88, 1.0), [1, 1, 1], screenObj, [1, 1, 1]);
+  // Desk Lamp glow shade
+  drawMesh(BOX, M4.trs(x - 0.88, 1.04, z + 0.05, 0.06, 0.48, 0.06), [0.25, 0.23, 0.22]);
+  drawMesh(BOX, M4.trs(x - 0.84, 1.28, z + 0.05, 0.28, 0.18, 0.24), accent, null, accent);
+
+  // REAL Blender-rigged & animated ROBO model standing right beside its desk (fully visible!)
+  const model = glbModels[agentKey];
+  if (model) {
+    const entry = entryFor(agentKey);
+    const clip = isChamp ? "Celebrate" : (entry ? "Study" : "Idle");
+    const pose = sampleGLBAnim(model, clip, t + phaseOffset * 0.4);
+    const rootM = M4.trs(x + 1.55, 0.0, z + 0.12, 1.38, 1.38, 1.38, -0.22);
+    for (const rIdx of model.roots) drawGLBNode(model, pose, rIdx, rootM);
+  } else {
+    const bob = Math.sin(t * 2.6 + phaseOffset) * (isChamp ? 0.08 : 0.03);
+    drawMesh(BOX, M4.trs(x + 1.55, 0.95 + bob, z + 0.12, 0.56, 0.62, 0.40), accent);
+    drawMesh(BOX, M4.trs(x + 1.55, 1.50 + bob, z + 0.12, 0.46, 0.44, 0.42), [0.97, 0.94, 0.88]);
+  }
+  if (isChamp) {
+    drawMesh(BOX, M4.trs(x + 1.55, 2.28 + Math.sin(t*4)*0.05, z + 0.12, 0.40, 0.16, 0.34, t * 1.4), [1.0, 0.82, 0.25], null, [0.9, 0.7, 0.2]);
+  }
+}
+
+let lastFrame = performance.now();
+function render(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  const t = now / 1000;
+
+  // Resize DPR safely
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.floor(canvas.clientWidth * dpr), h = Math.floor(canvas.clientHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h);
+
+  // Smooth WASD movement inside house bounds
+  const speed = 4.2 * dt;
+  const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+  const rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
+  if (keys["w"] || keys["arrowup"])    { cam.x += fx * speed; cam.z += fz * speed; }
+  if (keys["s"] || keys["arrowdown"])  { cam.x -= fx * speed; cam.z -= fz * speed; }
+  if (keys["d"] || keys["arrowright"]) { cam.x += rx * speed; cam.z += rz * speed; }
+  if (keys["a"] || keys["arrowleft"])  { cam.x -= rx * speed; cam.z -= rz * speed; }
+  cam.x = Math.max(-6.9, Math.min(6.9, cam.x));
+  cam.z = Math.max(-5.8, Math.min(5.9, cam.z));
+
+  gl.enable(gl.DEPTH_TEST);
+  gl.clearColor(0.11, 0.13, 0.18, 1.0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(loc.uProj, false, M4.persp(1.02, w / Math.max(1, h), 0.1, 60));
+  gl.uniformMatrix4fv(loc.uView, false, M4.look(cam.x, cam.y, cam.z, cam.yaw, cam.pitch));
+  gl.uniform1f(loc.uTime, t);
+
+  // Room shell (16 x 4.4 x 14)
+  drawMesh(BOX, M4.trs(0, -0.05, 0, 16, 0.1, 14), [1, 1, 1], woodTex);            // Hardwood floor
+  drawMesh(BOX, M4.trs(0, 0.008, 0.2, 8.8, 0.02, 6.2), [1, 1, 1], rugTex);        // Cozy center rug
+  drawMesh(BOX, M4.trs(0, 4.4, 0, 16, 0.15, 14), [0.85, 0.80, 0.72]);             // Ceiling
+  drawMesh(BOX, M4.trs(0, 2.2, -7.0, 16, 4.4, 0.2), [1, 1, 1], wallTex);          // North wall
+  drawMesh(BOX, M4.trs(0, 2.2,  7.0, 16, 4.4, 0.2), [1, 1, 1], wallTex);          // South wall
+  drawMesh(BOX, M4.trs(-8.0, 2.2, 0, 0.2, 4.4, 14), [1, 1, 1], wallTex);          // West wall
+  drawMesh(BOX, M4.trs( 8.0, 2.2, 0, 0.2, 4.4, 14), [1, 1, 1], wallTex);          // East wall
+  // Warm ceiling beams + pendant lights
+  for (const bz of [-3.5, 0.0, 3.5]) {
+    drawMesh(BOX, M4.trs(0, 4.18, bz, 15.8, 0.22, 0.26), [0.42, 0.28, 0.18]);
+  }
+  for (const lx of [-4.2, 0, 4.2]) {
+    drawMesh(BOX, M4.trs(lx, 3.7, -2.5, 0.36, 0.16, 0.36), [1.0, 0.88, 0.62], null, [1.0, 0.85, 0.5]);
+  }
+
+  // Three Agent Stations
+  const champName = latestData.arena && latestData.arena.champion;
+  drawDeskStation(-4.6, -3.4, STATIONS.alpha.accent, screenAlpha, t, 0.0, champName === "alpha_architect", "alpha_architect");
+  drawDeskStation( 0.0, -4.6, STATIONS.beta.accent,  screenBeta,  t, 2.1, champName === "beta_explorer",   "beta_explorer");
+  drawDeskStation( 4.6, -3.4, STATIONS.gamma.accent, screenGamma, t, 4.2, champName === "gamma_scholar",   "gamma_scholar");
+
+  // South Wall Giant Arena Scoreboard (facing -Z toward room center!)
+  drawMesh(BOX, M4.trs(0, 2.35, 6.84, 7.6, 3.7, 0.12), [0.16, 0.18, 0.24]);
+  drawMesh(QUAD, M4.trs(0, 2.35, 6.76, 7.2, 3.4, 1.0, Math.PI), [1, 1, 1], screenBoard, [1, 1, 1]);
+
+  // Champion's Center Golden Trophy Pedestal
+  drawMesh(BOX, M4.trs(0, 0.55, 0.6, 1.0, 1.1, 1.0), [0.92, 0.88, 0.80]);
+  drawMesh(BOX, M4.trs(0, 1.38 + Math.sin(t*2.2)*0.06, 0.6, 0.44, 0.44, 0.44, t * 0.9), [1.0, 0.82, 0.22], null, [0.85, 0.65, 0.15]);
+
+  // West Wall Bookshelf & Open-Course Library Screen (facing +X into room!)
+  drawMesh(BOX, M4.trs(-7.55, 1.5, 1.6, 0.65, 3.0, 4.2), [0.44, 0.29, 0.18]);
+  const bookColors = [[0.23,0.51,0.71],[0.78,0.43,0.18],[0.18,0.48,0.31],[0.42,0.29,0.54]];
+  for (let row = 0; row < 3; row++) {
+    for (let bi = 0; bi < 8; bi++) {
+      const col = bookColors[(row + bi) % bookColors.length];
+      drawMesh(BOX, M4.trs(-7.35, 0.55 + row * 0.82, -0.05 + bi * 0.45, 0.34, 0.52, 0.28), col);
+    }
+  }
+  drawMesh(BOX, M4.trs(-7.75, 2.0, -2.5, 0.12, 1.45, 2.2), [0.16, 0.18, 0.24]);
+  drawMesh(QUAD, M4.trs(-7.66, 2.0, -2.5, 2.05, 1.28, 1.0, Math.PI / 2), [1, 1, 1], screenLib, [1, 1, 1]);
+
+  // East Wall Panoramic Night Window
+  drawMesh(BOX, M4.trs(7.86, 2.2, 0.2, 0.12, 2.3, 6.2), [0.08, 0.12, 0.22], null, [0.15, 0.25, 0.45]);
+  drawMesh(BOX, M4.trs(7.78, 2.2, 0.2, 0.08, 2.3, 0.10), [0.55, 0.42, 0.30]);
+  drawMesh(BOX, M4.trs(7.78, 2.2, 0.2, 0.08, 0.10, 6.2), [0.55, 0.42, 0.30]);
+
+  // Proximity check for [E] Inspect prompt
+  let best = null, bestD = 3.8;
+  for (const [id, st] of Object.entries(STATIONS)) {
+    const d = Math.hypot(cam.x - st.pos[0], cam.z - st.pos[2]);
+    if (d < bestD) { bestD = d; best = id; }
+  }
+  nearestStation = best;
+  const pr = document.getElementById("prompt");
+  if (best) { pr.style.display = "block"; pr.textContent = `Press E to inspect ${STATIONS[best].title}`; }
+  else { pr.style.display = "none"; }
+
+  requestAnimationFrame(render);
+}
+
+refreshAllScreens();
+poll();
+setInterval(poll, 1500);
+requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
