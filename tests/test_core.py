@@ -351,12 +351,13 @@ class TestStudentDesk(unittest.TestCase):
         self.assertTrue(mcq_train and mcq_test and mcq_train.isdisjoint(mcq_test))
         self.assertEqual(len(mcq_train) + len(mcq_test), len(exams["mcq"]))
         tasks = json.loads((ROOT / "benchmarks" / "tasks.json").read_text(encoding="utf-8"))
-        self.assertGreaterEqual(len(tasks), 24)
+        self.assertGreaterEqual(len(tasks), 32)
         task_train = {t["id"] for t in tasks if t.get("split") == "train"}
         task_test = {t["id"] for t in tasks if t.get("split") == "test"}
-        self.assertEqual(len(task_train), 12)
-        self.assertEqual(len(task_test), 12)
+        self.assertEqual(len(task_train), 16)
+        self.assertEqual(len(task_test), 16)
         self.assertTrue(task_train.isdisjoint(task_test))
+        self.assertEqual(sum(1 for t in tasks if t["id"].startswith("def_")), 8)
 
     def test_rest_em_never_leaks_holdout_test_tasks(self) -> None:
         if find_c_compiler() is None:

@@ -238,5 +238,85 @@
     "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nint hex_decode(const char *hex, uint8_t *out, size_t out_cap, size_t *out_len);\nint main(void) {\n    uint8_t buf[4]; size_t n = 0;\n    assert(hex_decode(\"DEad01FF\", buf, 4, &n) == 0 && n == 4 && buf[0]==0xDE && buf[1]==0xAD && buf[2]==0x01 && buf[3]==0xFF);\n    assert(hex_decode(\"ABC\", buf, 4, &n) == -1);\n    assert(hex_decode(\"ZZ\", buf, 4, &n) == -1);\n    assert(hex_decode(\"0102030405\", buf, 4, &n) == -1);\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
     "oracle": "#include <stddef.h>\n#include <stdint.h>\nstatic int hex_nib(char c) {\n    if (c >= '0' && c <= '9') return c - '0';\n    if (c >= 'a' && c <= 'f') return c - 'a' + 10;\n    if (c >= 'A' && c <= 'F') return c - 'A' + 10;\n    return -1;\n}\nint hex_decode(const char *hex, uint8_t *out, size_t out_cap, size_t *out_len) {\n    if (!hex || !out || !out_len) return -1;\n    size_t len = 0;\n    while (hex[len] != '\\0') len++;\n    if ((len & 1u) != 0 || (len / 2) > out_cap) return -1;\n    for (size_t i = 0; i < len / 2; i++) {\n        int hi = hex_nib(hex[2 * i]);\n        int lo = hex_nib(hex[2 * i + 1]);\n        if (hi < 0 || lo < 0) return -1;\n        out[i] = (uint8_t)((hi << 4) | lo);\n    }\n    *out_len = len / 2;\n    return 0;\n}\n"
+  },
+  {
+    "id": "def_rbac_policy_eval",
+    "tier": 0,
+    "split": "train",
+    "title": "Defense: Zero-trust RBAC and clearance-level policy evaluator",
+    "prompt": "Implement `bool rbac_allow(uint32_t subject_roles, uint32_t required_roles, uint8_t subject_clearance, uint8_t min_clearance, bool revoked)` failing closed if revoked, below clearance, or missing any required role bit.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\nbool rbac_allow(uint32_t subject_roles, uint32_t required_roles, uint8_t subject_clearance, uint8_t min_clearance, bool revoked);\nint main(void) {\n    assert(rbac_allow(0x07u, 0x05u, 3, 2, false));\n    assert(!rbac_allow(0x07u, 0x05u, 3, 2, true));\n    assert(!rbac_allow(0x07u, 0x05u, 1, 2, false));\n    assert(!rbac_allow(0x03u, 0x05u, 4, 2, false));\n    assert(!rbac_allow(0x07u, 0x00u, 3, 2, false));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stdint.h>\nbool rbac_allow(uint32_t subject_roles, uint32_t required_roles, uint8_t subject_clearance, uint8_t min_clearance, bool revoked) {\n    if (revoked || required_roles == 0u) return false;\n    if (subject_clearance < min_clearance) return false;\n    return (subject_roles & required_roles) == required_roles;\n}\n"
+  },
+  {
+    "id": "def_sliding_window_anomaly",
+    "tier": 1,
+    "split": "train",
+    "title": "Defense: Sliding-window burst intrusion detector",
+    "prompt": "Implement `bool is_burst_anomaly(const uint64_t *ts, size_t n, uint64_t now, uint64_t window, size_t max_allowed)` counting events in `[now - window, now]` safely without underflow and returning true if count > max_allowed.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool is_burst_anomaly(const uint64_t *ts, size_t n, uint64_t now, uint64_t window, size_t max_allowed);\nint main(void) {\n    const uint64_t ev[5] = {10, 95, 98, 99, 100};\n    assert(is_burst_anomaly(ev, 5, 100, 10, 3));\n    assert(!is_burst_anomaly(ev, 5, 100, 10, 4));\n    assert(!is_burst_anomaly(ev, 5, 5, 100, 1));\n    assert(is_burst_anomaly(NULL, 3, 10, 5, 1));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool is_burst_anomaly(const uint64_t *ts, size_t n, uint64_t now, uint64_t window, size_t max_allowed) {\n    if (n > 0 && ts == NULL) return true;\n    uint64_t start = (now > window) ? (now - window) : 0u;\n    size_t count = 0;\n    for (size_t i = 0; i < n; i++) {\n        if (ts[i] >= start && ts[i] <= now) count++;\n    }\n    return count > max_allowed;\n}\n"
+  },
+  {
+    "id": "def_telemetry_tlv_fuse",
+    "tier": 2,
+    "split": "train",
+    "title": "Defense: Hardened TLV sensor-fusion frame scanner",
+    "prompt": "Implement `int count_tlv_records(const uint8_t *buf, size_t len, size_t *out_count)` parsing `[type:1][len:1][val:len]` records sequentially, failing closed (-1) on truncated headers or overflowing lengths.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nint count_tlv_records(const uint8_t *buf, size_t len, size_t *out_count);\nint main(void) {\n    size_t c = 0;\n    const uint8_t ok[7] = {1, 2, 0xAA, 0xBB, 2, 1, 0xFF};\n    assert(count_tlv_records(ok, sizeof(ok), &c) == 0 && c == 2);\n    const uint8_t bad1[3] = {1, 5, 0xAA};\n    assert(count_tlv_records(bad1, sizeof(bad1), &c) == -1);\n    const uint8_t bad2[1] = {1};\n    assert(count_tlv_records(bad2, sizeof(bad2), &c) == -1);\n    assert(count_tlv_records(NULL, 1, &c) == -1);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\nint count_tlv_records(const uint8_t *buf, size_t len, size_t *out_count) {\n    if (out_count == NULL || (len > 0 && buf == NULL)) return -1;\n    size_t off = 0, count = 0;\n    while (off < len) {\n        if (len - off < 2u) return -1;\n        size_t vlen = (size_t)buf[off + 1];\n        off += 2u;\n        if (vlen > len - off) return -1;\n        off += vlen;\n        count++;\n    }\n    *out_count = count;\n    return 0;\n}\n"
+  },
+  {
+    "id": "def_audit_log_chain",
+    "tier": 3,
+    "split": "train",
+    "title": "Defense: Tamper-evident sequential audit log chain verifier",
+    "prompt": "Implement `bool verify_audit_chain(const uint64_t *seq, const uint64_t *hashes, size_t n)` checking monotonic `seq[i] == i` and `hashes[i] == (prev ^ seq[i]) * 0x100000001b3ULL` starting from `prev = 0xcbf29ce484222325ULL`.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool verify_audit_chain(const uint64_t *seq, const uint64_t *hashes, size_t n);\nint main(void) {\n    uint64_t seq[3] = {0, 1, 2}, h[3];\n    uint64_t p = 0xcbf29ce484222325ULL;\n    for (size_t i = 0; i < 3; i++) { p = (p ^ seq[i]) * 0x100000001b3ULL; h[i] = p; }\n    assert(verify_audit_chain(seq, h, 3));\n    h[1] ^= 1ULL;\n    assert(!verify_audit_chain(seq, h, 3));\n    h[1] ^= 1ULL; seq[2] = 9;\n    assert(!verify_audit_chain(seq, h, 3));\n    assert(!verify_audit_chain(NULL, h, 3));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool verify_audit_chain(const uint64_t *seq, const uint64_t *hashes, size_t n) {\n    if (n > 0 && (seq == NULL || hashes == NULL)) return false;\n    uint64_t prev = 0xcbf29ce484222325ULL;\n    for (size_t i = 0; i < n; i++) {\n        if (seq[i] != (uint64_t)i) return false;\n        prev = (prev ^ seq[i]) * 0x100000001b3ULL;\n        if (hashes[i] != prev) return false;\n    }\n    return true;\n}\n"
+  },
+  {
+    "id": "def_packet_filter_acl",
+    "tier": 0,
+    "split": "test",
+    "title": "Defense: UB-free IPv4 CIDR subnet matcher",
+    "prompt": "Implement `bool ipv4_in_cidr(uint32_t ip, uint32_t net, uint8_t prefix_len)` handling `prefix_len == 0`..`32` without shifting by 32 (UB) and returning false if `prefix_len > 32`.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\nbool ipv4_in_cidr(uint32_t ip, uint32_t net, uint8_t prefix_len);\nint main(void) {\n    assert(ipv4_in_cidr(0x0A000105u, 0x0A000100u, 24));\n    assert(!ipv4_in_cidr(0x0A000205u, 0x0A000100u, 24));\n    assert(ipv4_in_cidr(0x12345678u, 0x00000000u, 0));\n    assert(ipv4_in_cidr(0xDEADBEEFu, 0xDEADBEEFu, 32));\n    assert(!ipv4_in_cidr(0xDEADBEEFu, 0xDEADBEEFu, 33));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stdint.h>\nbool ipv4_in_cidr(uint32_t ip, uint32_t net, uint8_t prefix_len) {\n    if (prefix_len > 32u) return false;\n    if (prefix_len == 0u) return true;\n    uint32_t mask = 0xFFFFFFFFu << (32u - prefix_len);\n    return (ip & mask) == (net & mask);\n}\n"
+  },
+  {
+    "id": "def_ring_alert_queue",
+    "tier": 1,
+    "split": "test",
+    "title": "Defense: Fail-closed critical alert queue",
+    "prompt": "Implement `int alert_enqueue(uint32_t *buf, size_t cap, size_t *count, uint32_t code)` that never overwrites unconsumed critical alerts (returns -1 when full or invalid, 0 on success).",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nint alert_enqueue(uint32_t *buf, size_t cap, size_t *count, uint32_t code);\nint main(void) {\n    uint32_t q[2] = {0, 0}; size_t n = 0;\n    assert(alert_enqueue(q, 2, &n, 101) == 0 && n == 1 && q[0] == 101);\n    assert(alert_enqueue(q, 2, &n, 202) == 0 && n == 2 && q[1] == 202);\n    assert(alert_enqueue(q, 2, &n, 303) == -1 && n == 2);\n    assert(alert_enqueue(NULL, 2, &n, 1) == -1);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\nint alert_enqueue(uint32_t *buf, size_t cap, size_t *count, uint32_t code) {\n    if (buf == NULL || count == NULL || *count >= cap) return -1;\n    buf[*count] = code;\n    (*count)++;\n    return 0;\n}\n"
+  },
+  {
+    "id": "def_sensor_median_filter",
+    "tier": 2,
+    "split": "test",
+    "title": "Defense: Fault-tolerant 3-sensor median and drift voter",
+    "prompt": "Implement `bool vote_sensor_median(int32_t a, int32_t b, int32_t c, int32_t max_spread, int32_t *out)` returning the middle (median) reading only if at least two sensors agree within `max_spread` (safe against signed overflow).",
+    "harness": "#include <assert.h>\n#include <limits.h>\n#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\nbool vote_sensor_median(int32_t a, int32_t b, int32_t c, int32_t max_spread, int32_t *out);\nint main(void) {\n    int32_t m = 0;\n    assert(vote_sensor_median(100, 102, 999, 5, &m) && m == 102);\n    assert(vote_sensor_median(50, 10, 52, 5, &m) && m == 50);\n    assert(!vote_sensor_median(0, 100, 200, 5, &m));\n    assert(!vote_sensor_median(INT32_MIN, 0, INT32_MAX, 5, &m));\n    assert(!vote_sensor_median(1, 1, 1, 0, NULL));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nstatic int64_t i64_abs(int64_t x) { return x < 0 ? -x : x; }\nbool vote_sensor_median(int32_t a, int32_t b, int32_t c, int32_t max_spread, int32_t *out) {\n    if (out == NULL || max_spread < 0) return false;\n    int64_t lim = (int64_t)max_spread;\n    bool ok = i64_abs((int64_t)a - (int64_t)b) <= lim || i64_abs((int64_t)a - (int64_t)c) <= lim || i64_abs((int64_t)b - (int64_t)c) <= lim;\n    if (!ok) return false;\n    int32_t arr[3] = {a, b, c};\n    if (arr[0] > arr[1]) { int32_t t = arr[0]; arr[0] = arr[1]; arr[1] = t; }\n    if (arr[1] > arr[2]) { int32_t t = arr[1]; arr[1] = arr[2]; arr[2] = t; }\n    if (arr[0] > arr[1]) { int32_t t = arr[0]; arr[0] = arr[1]; arr[1] = t; }\n    *out = arr[1];\n    return true;\n}\n"
+  },
+  {
+    "id": "def_hmac_prefix_guard",
+    "tier": 3,
+    "split": "test",
+    "title": "Defense: Constant-time auth tag + expiry + scope validator",
+    "prompt": "Implement `bool auth_verify(const uint8_t tag[8], const uint8_t expected[8], uint64_t now, uint64_t expires_at, uint32_t scopes, uint32_t need)` comparing all 8 tag bytes in constant time and failing closed on expiry or missing scopes.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool auth_verify(const uint8_t tag[8], const uint8_t expected[8], uint64_t now, uint64_t expires_at, uint32_t scopes, uint32_t need);\nint main(void) {\n    const uint8_t t1[8] = {1,2,3,4,5,6,7,8}, t2[8] = {1,2,3,4,5,6,7,9};\n    assert(auth_verify(t1, t1, 100, 200, 0x0Fu, 0x05u));\n    assert(!auth_verify(t1, t2, 100, 200, 0x0Fu, 0x05u));\n    assert(!auth_verify(t1, t1, 201, 200, 0x0Fu, 0x05u));\n    assert(!auth_verify(t1, t1, 100, 200, 0x01u, 0x05u));\n    assert(!auth_verify(NULL, t1, 100, 200, 0x0Fu, 0x05u));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool auth_verify(const uint8_t tag[8], const uint8_t expected[8], uint64_t now, uint64_t expires_at, uint32_t scopes, uint32_t need) {\n    if (tag == NULL || expected == NULL || need == 0u || now > expires_at) return false;\n    if ((scopes & need) != need) return false;\n    uint8_t diff = 0;\n    for (size_t i = 0; i < 8; i++) diff |= (uint8_t)(tag[i] ^ expected[i]);\n    return diff == 0;\n}\n"
   }
 ]

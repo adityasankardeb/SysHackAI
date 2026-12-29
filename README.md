@@ -1,8 +1,8 @@
-# SysHackAI — Systems Engineering AI Research Lab (Zero → Hacker Level)
+# SysHackAI — Air-Gapped Defense & Telemetry Systems Engineering AI
 
-> **Primary Goal (one clear track):** Build a **useful systems-engineering coding assistant** by fine-tuning an existing open coding model (`Qwen2.5-Coder-1.5B/3B`) via QLoRA + `Dr. GRPO` compiler-verified RL (**Track C**), measured **strictly before vs after** on the **held-out test split** (`split="test"`) of `benchmarks/tasks.json` and `benchmarks/standard_exams.json` inside a locked-down sandbox.
+> **Primary Base (Defense Engineering AI):** An offline, air-gapped coding assistant for **mission-critical defense & telemetry systems** (sensor/TLV fusion, zero-trust RBAC/CIDR policy guards, sliding-window intrusion detection, tamper-evident audit chains, constant-time auth, and hardened C11). Powered by **Track C** (`Qwen2.5-Coder-1.5B-Instruct` + 4-bit QLoRA + `Dr. GRPO`/ReST^EM compiler-verified RL), measured **before vs after** on **16 held-out `test` C11 tasks** (`scripts/eval_coder_loop.py`) inside a locked-down `--network=none` container.
 >
-> **Secondary Educational Lab:** **Track A** keeps the from-scratch `SysHackTransformer` small (`ablation` / `nano`) for learning LLM math, tokenizers, and curriculum dynamics — it is **not** expected to write production C code.
+> **Educational Scratch Lab:** **Track A** (`SysHackTransformer`) stays small (`ablation`/`nano`) for learning Transformer internals — it is **not** expected to build defense software.
 
 > Start by reading [docs/01_RESEARCH_SYNTHESIS.md](docs/01_RESEARCH_SYNTHESIS.md) and [docs/02_OFFICIAL_ROADMAP.md](docs/02_OFFICIAL_ROADMAP.md).
 
