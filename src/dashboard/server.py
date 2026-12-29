@@ -123,6 +123,8 @@ def _collect_coder_tracker(root: Path) -> dict[str, Any]:
     adapter_ready = (cache / "lora_out" / "adapter").is_dir()
     merged_ready = (cache / "merged").is_dir()
     drone_eval = _read_json(cache / "drone_eval_latest.json")
+    live_activity = _read_json(cache / "live_activity.json")
+    live_events = _read_jsonl(cache / "live_events.jsonl")[-25:]
 
     delta_pct = None
     if baseline and tuned and "pass_rate_pct" in baseline and "pass_rate_pct" in tuned:
@@ -135,6 +137,8 @@ def _collect_coder_tracker(root: Path) -> dict[str, Any]:
         "candidates_count": cand_count,
         "sft_verified_count": sft_count,
         "latest_verified_sample": last_sft or last_cand,
+        "live_activity": live_activity if isinstance(live_activity, dict) else None,
+        "live_events": live_events,
         "lora_state": lora_state,
         "grpo_state": grpo_state,
         "adapter_ready": adapter_ready,

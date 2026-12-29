@@ -3,107 +3,124 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SysHackAI — 3D Research House</title>
+<title>SysHackAI · 3D Research House</title>
 <style>
+/* Hallmark · macrostructure: 3d-spatial-hud · theme: obsidian-telemetry · genre: atmospheric
+ * pre-emit critique: P5 H5 E5 S5 R5 V5
+ * slop test: pass
+ */
+  :root {
+    --color-bg: oklch(0.14 0.015 255);
+    --color-surface: oklch(0.19 0.016 255 / 0.92);
+    --color-surface-solid: oklch(0.19 0.016 255);
+    --color-border: oklch(0.34 0.02 255);
+    --color-ink: oklch(0.95 0.008 250);
+    --color-muted: oklch(0.72 0.016 250);
+    --color-accent: oklch(0.74 0.16 65);
+    --color-accent-soft: oklch(0.28 0.06 65);
+    --color-pass: oklch(0.73 0.16 155);
+    --color-pass-soft: oklch(0.25 0.06 155);
+    --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    --shadow-hud: 0 12px 32px oklch(0.05 0.01 255 / 0.55);
+  }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #141720; font-family: "Segoe UI", system-ui, sans-serif; color: #f4efe6; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; overflow-x: clip;
+    background: var(--color-bg); font-family: var(--font-sans); color: var(--color-ink);
+  }
   canvas#gl { width: 100vw; height: 100vh; display: block; cursor: pointer; }
   body.locked, body.locked * { cursor: none !important; }
   .lock-hint {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    background: rgba(18, 21, 30, 0.84); backdrop-filter: blur(10px);
-    border: 1px solid rgba(240, 164, 84, 0.55); border-radius: 14px;
-    padding: 14px 22px; text-align: center; z-index: 15; cursor: pointer;
-    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    background: var(--color-surface); border: 1px solid var(--color-accent);
+    border-radius: 12px; padding: 14px 22px; text-align: center; z-index: 15; cursor: pointer;
+    box-shadow: var(--shadow-hud); max-width: calc(100vw - 32px);
   }
-  body.locked .lock-hint { display: none; }
-  body.inspecting .lock-hint { display: none; }
-  .lock-hint strong { display: block; font-size: 1rem; margin-bottom: 4px; color: #f4efe6; }
-  .lock-hint span { font-size: 0.82rem; color: #c7d0df; }
+  body.locked .lock-hint, body.inspecting .lock-hint { display: none; }
+  .lock-hint strong { display: block; font-size: 0.98rem; margin-bottom: 4px; color: var(--color-ink); }
+  .lock-hint span { font-size: 0.82rem; color: var(--color-muted); }
 
-  /* HUD Top Bar */
   .hud-top {
     position: fixed; top: 14px; left: 16px; right: 16px;
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 8px; pointer-events: none; z-index: 10;
   }
-  .hud-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: auto; }
+  .hud-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: auto; }
   .chip {
-    background: rgba(24, 27, 36, 0.78); backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 232, 196, 0.2); color: #f4efe6;
-    padding: 7px 12px; border-radius: 10px; font-size: 0.84rem; font-weight: 600;
+    background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-ink);
+    padding: 7px 11px; border-radius: 8px; font-size: 0.82rem; font-weight: 600;
     text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    white-space: nowrap; transition: border-color 0.15s ease;
   }
-  .chip:hover { border-color: #f0a454; background: rgba(40, 44, 58, 0.9); }
-  .chip.active { background: #6b4b8a; border-color: #b18ce0; }
-  .chip.primary { background: #c86d2d; border-color: #e69d45; }
+  .chip:hover { border-color: var(--color-accent); }
+  .chip.active { background: var(--color-pass-soft); border-color: var(--color-pass); color: var(--color-pass); }
+  .chip.primary { background: var(--color-accent-soft); border-color: var(--color-accent); color: var(--color-accent); }
 
-  /* Crosshair & Proximity Prompt */
   .crosshair {
     position: fixed; left: 50%; top: 50%; width: 10px; height: 10px;
     margin: -5px 0 0 -5px; border-radius: 50%;
-    border: 2px solid rgba(255, 240, 214, 0.65);
-    pointer-events: none; z-index: 8;
+    border: 2px solid var(--color-ink); opacity: 0.65; pointer-events: none; z-index: 8;
   }
   .prompt {
     position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
-    background: rgba(24, 27, 36, 0.88); border: 1px solid #f0a454;
-    padding: 9px 16px; border-radius: 12px; font-size: 0.9rem; font-weight: 600;
-    z-index: 10; display: none; pointer-events: none;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    background: var(--color-surface-solid); border: 1px solid var(--color-accent);
+    padding: 8px 14px; border-radius: 10px; font-size: 0.86rem; font-weight: 600;
+    z-index: 10; display: none; pointer-events: none; box-shadow: var(--shadow-hud); white-space: nowrap;
   }
   .hud-bottom {
     position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
-    background: rgba(20, 23, 32, 0.72); backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 232, 196, 0.16); border-radius: 12px;
-    padding: 7px 14px; font-size: 0.8rem; color: #d8d0c4;
+    background: var(--color-surface); border: 1px solid var(--color-border);
+    border-radius: 10px; padding: 7px 14px; font-size: 0.78rem; color: var(--color-muted);
     display: flex; flex-wrap: wrap; gap: 10px; align-items: center; z-index: 10;
+    max-width: calc(100vw - 24px);
   }
   kbd {
-    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 4px; padding: 1px 5px; font-family: Consolas, monospace; font-size: 0.76rem; color: #fff;
+    background: var(--color-bg); border: 1px solid var(--color-border);
+    border-radius: 4px; padding: 1px 5px; font-family: var(--font-mono); font-size: 0.74rem; color: var(--color-ink);
   }
 
-  /* Agent Inspection Drawer */
   .inspector {
-    position: fixed; top: 68px; right: 16px; width: 340px; max-height: calc(100vh - 120px);
-    overflow-y: auto; background: rgba(24, 27, 36, 0.92); backdrop-filter: blur(12px);
-    border: 1px solid rgba(240, 164, 84, 0.45); border-radius: 16px;
-    padding: 16px 18px; z-index: 20; display: none; box-shadow: 0 18px 40px rgba(0,0,0,0.5);
+    position: fixed; top: 68px; right: 16px; width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 120px);
+    overflow-y: auto; background: var(--color-surface-solid);
+    border: 1px solid var(--color-accent); border-radius: 12px;
+    padding: 16px 18px; z-index: 20; display: none; box-shadow: var(--shadow-hud);
   }
-  .inspector h3 { margin: 0 0 6px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; }
-  .inspector .close { background: none; border: none; color: #d8d0c4; font-size: 1.2rem; cursor: pointer; padding: 0 4px; }
-  .stat-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 0.84rem; }
-  .award { display: inline-block; margin: 3px 4px 0 0; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; background: rgba(240,164,84,0.2); border: 1px solid rgba(240,164,84,0.45); }
+  .inspector h3 { margin: 0 0 8px; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; }
+  .inspector .close { background: none; border: none; color: var(--color-muted); font-size: 1.2rem; cursor: pointer; padding: 0 4px; }
+  .stat-row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--color-border); font-size: 0.83rem; }
+  .award { display: inline-block; margin: 4px 4px 0 0; padding: 2px 8px; border-radius: 999px; font-size: 0.73rem; background: var(--color-accent-soft); border: 1px solid var(--color-accent); color: var(--color-accent); }
   .snippet {
-    margin-top: 8px; background: #10131b; border: 1px solid rgba(255,255,255,0.12);
-    border-radius: 8px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 0.75rem;
-    white-space: pre-wrap; max-height: 130px; overflow-y: auto; color: #9ee0b8;
+    margin-top: 10px; background: var(--color-bg); border: 1px solid var(--color-border);
+    border-radius: 8px; padding: 10px; font-family: var(--font-mono); font-size: 0.75rem;
+    white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow-y: auto; color: var(--color-pass);
   }
   .fallback {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
-    padding: 32px; text-align: center; background: #141720; z-index: 50;
+    padding: 32px; text-align: center; background: var(--color-bg); z-index: 50;
   }
+  .fallback a { color: var(--color-accent); }
+  .muted-note { color: var(--color-muted); font-size: 0.85rem; }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <div class="crosshair"></div>
-<div id="lockHint" class="lock-hint"><strong>Click to roam inside (cursor hides)</strong><span>Use WASD to walk · Mouse to look · Press <b>ESC</b> to show cursor</span></div>
+<div id="lockHint" class="lock-hint"><strong>Click to roam inside (cursor hides)</strong><span>WASD to walk · Mouse to look · Press <b>ESC</b> to show cursor</span></div>
 
 <div class="hud-top">
   <div class="hud-group">
-    <a class="chip" href="/">← 2D Student Desk</a>
-    <span class="chip" id="houseStatus">🏠 SysHackAI 3D Research House</span>
-    <button class="chip primary" id="demoBtn">Preview Demo</button>
+    <a class="chip" href="/">← Live Dashboard</a>
+    <span class="chip" id="houseStatus">3D Research House</span>
+    <button type="button" class="chip primary" id="demoBtn">Preview Demo</button>
   </div>
   <div class="hud-group">
-    <button class="chip" onclick="teleportTo('alpha')">1 · Alpha</button>
-    <button class="chip" onclick="teleportTo('beta')">2 · Beta</button>
-    <button class="chip" onclick="teleportTo('gamma')">3 · Gamma</button>
-    <button class="chip" onclick="teleportTo('board')">4 · Arena Board</button>
-    <button class="chip" onclick="teleportTo('library')">5 · Library</button>
+    <button type="button" class="chip" onclick="teleportTo('alpha')">1 · Alpha</button>
+    <button type="button" class="chip" onclick="teleportTo('beta')">2 · Beta</button>
+    <button type="button" class="chip" onclick="teleportTo('gamma')">3 · Gamma</button>
+    <button type="button" class="chip" onclick="teleportTo('board')">4 · Board</button>
+    <button type="button" class="chip" onclick="teleportTo('library')">5 · Library</button>
   </div>
 </div>
 
@@ -123,7 +140,7 @@
 </div>
 
 <div id="fallback" class="fallback">
-  <div><h2>WebGL unavailable in this browser</h2><p>Please enable hardware acceleration or use the <a href="/" style="color:#f0a454">2D Student Desk</a>.</p></div>
+  <div><h2>WebGL unavailable in this browser</h2><p>Please enable hardware acceleration or use the <a href="/">Live Dashboard</a>.</p></div>
 </div>
 
 <script>
@@ -368,29 +385,41 @@ function drawAgentScreen(obj, title, accent, entry) {
   refreshTex(obj);
 }
 
-function drawBoardScreen(arena, tiers) {
+function drawBoardScreen(arena, tiers, ct) {
   const { ctx, canvas: c } = screenBoard;
   ctx.fillStyle = "#18202c"; ctx.fillRect(0, 0, c.width, c.height);
   ctx.strokeStyle = "#f0a454"; ctx.lineWidth = 8; ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
-  ctx.fillStyle = "#f0a454"; ctx.font = "bold 40px Segoe UI, sans-serif";
-  ctx.fillText("SysHackAI · NASA-Standard Competition Arena", 40, 68);
-  ctx.fillStyle = "#b8c4d9"; ctx.font = "22px Segoe UI, sans-serif";
-  ctx.fillText("Pass Gate ≥ 85%   |   Flight-Ready (A+) ≥ 97% + Safety ≥ 90%", 40, 108);
+  ctx.fillStyle = "#f0a454"; ctx.font = "bold 38px Segoe UI, sans-serif";
+  ctx.fillText("SysHackAI · Live Mission Control", 40, 64);
 
   const list = (arena && arena.standings) || [];
-  if (!list.length) {
+  if (ct && !list.length) {
+    const b = ct.baseline ? `${ct.baseline.passed}/${ct.baseline.total} (${ct.baseline.pass_rate_pct}%)` : "Not tested";
+    const p = `${ct.sft_verified_count || 0}/${ct.candidates_count || 0} passed`;
+    const g = ct.adapter_ready ? "LoRA Adapter Saved" : (ct.lora_state ? `Step ${ct.lora_state.step}/${ct.lora_state.max_steps}` : "Not started");
+    const a = ct.tuned ? `${ct.tuned.passed}/${ct.tuned.total} (${ct.tuned.pass_rate_pct}%)` : "Waiting for eval";
+    ctx.fillStyle = "#9ee0b8"; ctx.font = "bold 24px Consolas, monospace";
+    ctx.fillText(`1. Baseline: ${b}`, 40, 130);
+    ctx.fillText(`2. Docker Filter: ${p}`, 40, 175);
+    ctx.fillText(`3. GPU Fine-Tune: ${g}`, 40, 220);
+    ctx.fillText(`4. Final Eval: ${a}`, 40, 265);
+    const la = ct.live_activity;
+    ctx.fillStyle = "#ffd873"; ctx.font = "22px Consolas, monospace";
+    ctx.fillText(la ? `LIVE: ${la.message.slice(0, 64)}` : "Press E at this board to inspect live events & code", 40, 340);
+  } else if (!list.length) {
     ctx.fillStyle = "#8fa0bd"; ctx.font = "30px Consolas, monospace";
-    ctx.fillText("No arena run active yet.", 40, 230);
-    ctx.fillText("Run: python -m src.train.arena", 40, 280);
-    ctx.fillText("Or click 'Preview Demo' above!", 40, 330);
+    ctx.fillText("No arena or pipeline run active yet.", 40, 230);
+    ctx.fillText("Click 'Preview Demo' above or start training.", 40, 285);
   } else {
+    ctx.fillStyle = "#b8c4d9"; ctx.font = "22px Segoe UI, sans-serif";
+    ctx.fillText("Pass Gate >= 85%   |   Flight-Ready (A+) >= 97% + Safety >= 90%", 40, 102);
     list.forEach((a, i) => {
       const y = 165 + i * 102;
       ctx.fillStyle = i === 0 ? "rgba(240,164,84,0.22)" : "rgba(255,255,255,0.06)";
       ctx.fillRect(36, y - 34, c.width - 72, 86);
-      const medal = i === 0 ? "👑" : i === 1 ? "🥈" : "🥉";
+      const medal = i === 0 ? "#1" : i === 1 ? "#2" : "#3";
       ctx.fillStyle = "#ffffff"; ctx.font = "bold 30px Segoe UI, sans-serif";
-      ctx.fillText(`${medal} #${a.rank}  ${a.title}`, 54, y + 2);
+      ctx.fillText(`${medal}  ${a.title}`, 54, y + 2);
       ctx.fillStyle = i === 0 ? "#ffd873" : "#7be0a5";
       ctx.font = "bold 34px Consolas, monospace";
       ctx.fillText(`${a.score_pct.toFixed(1)}% (${a.grade})`, 690, y + 4);
@@ -510,7 +539,7 @@ function refreshAllScreens() {
   drawAgentScreen(screenAlpha, "Alpha · Architect", "#3b82b6", entryFor("alpha_architect"));
   drawAgentScreen(screenBeta,  "Beta · Explorer",   "#c86d2d", entryFor("beta_explorer"));
   drawAgentScreen(screenGamma, "Gamma · Scholar",   "#2d7a4f", entryFor("gamma_scholar"));
-  drawBoardScreen(latestData.arena, latestData.tiers);
+  drawBoardScreen(latestData.arena, latestData.tiers, latestData.coder_tracker);
   drawLibraryScreen(latestData.online_sources, latestData.tiers);
 }
 
@@ -520,11 +549,16 @@ async function poll() {
     const r = await fetch("/api/state");
     latestData = await r.json();
     const statusEl = document.getElementById("houseStatus");
-    if (latestData.arena && latestData.arena.standings && latestData.arena.standings.length) {
+    const ct = latestData.coder_tracker;
+    if (ct && ct.live_activity && (Date.now() / 1000 - (ct.live_activity.ts || 0) < 45) && ct.live_activity.status !== "done") {
+      statusEl.textContent = `Live: ${ct.live_activity.message.slice(0, 48)}`;
+    } else if (latestData.arena && latestData.arena.standings && latestData.arena.standings.length) {
       const champ = latestData.arena.standings[0];
-      statusEl.textContent = `👑 Leader: ${champ.title} (${champ.score_pct.toFixed(1)}%)`;
+      statusEl.textContent = `Leader: ${champ.title} (${champ.score_pct.toFixed(1)}%)`;
+    } else if (ct && ct.baseline) {
+      statusEl.textContent = `Baseline ${ct.baseline.passed}/${ct.baseline.total} · Verified ${ct.sft_verified_count || 0}/${ct.candidates_count || 0}`;
     } else {
-      statusEl.textContent = "🏠 SysHackAI 3D Research House";
+      statusEl.textContent = "3D Research House";
     }
     refreshAllScreens();
   } catch (e) {}
@@ -594,9 +628,26 @@ function openInspector(id) {
 
   if (id === "board") {
     const list = (latestData.arena && latestData.arena.standings) || [];
-    body.innerHTML = list.length ? list.map(a => `
-      <div class="stat-row"><span>${a.rank === 1 ? "👑" : a.rank === 2 ? "🥈" : "🥉"} ${a.title}</span><strong>${a.score_pct.toFixed(1)}% (${a.grade})</strong></div>
-    `).join("") : `<p style="color:#a9b4c8;font-size:0.86rem">No arena running yet. Click <b>Preview Demo</b> or launch <code>python -m src.train.arena</code>.</p>`;
+    const ct = latestData.coder_tracker;
+    let html = "";
+    if (ct) {
+      const b = ct.baseline ? `${ct.baseline.passed}/${ct.baseline.total} (${ct.baseline.pass_rate_pct}%)` : "Not tested";
+      const p = `${ct.sft_verified_count || 0}/${ct.candidates_count || 0} passed`;
+      const g = ct.adapter_ready ? "Trained (LoRA saved)" : "Not started";
+      const a = ct.tuned ? `${ct.tuned.passed}/${ct.tuned.total} (${ct.tuned.pass_rate_pct}%)` : "Pending";
+      html += `<div class="stat-row"><span>1. Baseline</span><strong>${b}</strong></div>`;
+      html += `<div class="stat-row"><span>2. Docker Filter</span><strong>${p}</strong></div>`;
+      html += `<div class="stat-row"><span>3. GPU Fine-Tune</span><strong>${g}</strong></div>`;
+      html += `<div class="stat-row"><span>4. Final Score</span><strong>${a}</strong></div>`;
+      if (ct.latest_verified_sample) {
+        const txt = (ct.latest_verified_sample.completion || ct.latest_verified_sample.code || "").slice(0, 500);
+        html += `<div class="snippet">${txt.replace(/</g, "&lt;")}</div>`;
+      }
+    }
+    if (list.length) {
+      html += list.map(a => `<div class="stat-row"><span>#${a.rank} ${a.title}</span><strong>${a.score_pct.toFixed(1)}% (${a.grade})</strong></div>`).join("");
+    }
+    body.innerHTML = html || `<p class="muted-note">No live run yet. Click <b>Preview Demo</b> or start training.</p>`;
     return;
   }
   if (id === "library") {

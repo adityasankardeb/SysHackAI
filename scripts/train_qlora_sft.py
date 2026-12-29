@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.live_feed import emit_live_event
 
 SYSTEM = (
     "You are a C11 systems engineer. Output ONLY a single ```c ... ``` block "
@@ -18,8 +25,8 @@ def main() -> None:
     parser.add_argument("--dataset", required=True, help="JSONL with {'prompt': ..., 'completion': ...}")
     parser.add_argument("--output", default=".cache/lora_out")
     parser.add_argument("--max-seq-len", type=int, default=1024)
-    parser.add_argument("--epochs", type=int, default=2)
-    parser.add_argument("--lr", type=float, default=2e-4)
+    parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--lora-r", type=int, default=16)
     parser.add_argument("--lora-alpha", type=int, default=32)
     args = parser.parse_args()
@@ -52,11 +59,13 @@ def main() -> None:
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
+    emit_live_event("gpu_train", f"Loading 4-bit QLoRA model ({args.model}) on RTX 4050...", progress=0, total=1)
     model = AutoModelForCausalLM.from_pretrained(
         args.model,
         quantization_config=bnb_config,
         device_map="auto",
-        torch_dtype=torch.bfloat16,
+        dtype=torch.bfloat16,
+        use_kernels=False,
     )
     model = prepare_model_for_kbit_training(model)
     lora_cfg = LoraConfig(
@@ -106,7 +115,7 @@ def main() -> None:
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.05,
+        warmup_steps=1,
         bf16=torch.cuda.is_bf16_supported(),
         gradient_checkpointing=True,
         optim="paged_adamw_8bit",
@@ -122,9 +131,11 @@ def main() -> None:
         eval_dataset=eval_ds,
         data_collator=DataCollatorForLanguageModeling(tokenizer, mlm=False),
     )
+    emit_live_event("gpu_train", f"Training QLoRA on {len(train_ds)} verified examples ({args.epochs} epochs)...", progress=1, total=2)
     trainer.train()
     model.save_pretrained(str(out_dir / "adapter"))
     tokenizer.save_pretrained(str(out_dir / "adapter"))
+    emit_live_event("gpu_train", f"Saved LoRA adapter to {out_dir / 'adapter'}", status="done", progress=2, total=2)
     print(f"[qlora] saved adapter to {out_dir / 'adapter'}")
 
 
