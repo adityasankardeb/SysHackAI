@@ -1,5 +1,7 @@
 # Official Systems Engineering & AI Training Roadmap (Zero → Hacker Level)
 
+> **Primary Goal:** Build a useful systems-engineering coding assistant via **Track C** (QLoRA + `Dr. GRPO` compiler-verified RL on `Qwen2.5-Coder-1.5B/3B`), measured **before vs after** on the **held-out `test` split** (`scripts/eval_coder_loop.py`) inside a locked-down container. **Track A** remains a small from-scratch educational lab for LLM internals.
+
 This roadmap aligns **authoritative university/community systems curricula** with the **AI training stages** used to build a genuinely capable systems engineering agent.
 
 ---

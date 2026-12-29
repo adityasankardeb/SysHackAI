@@ -190,8 +190,8 @@ def _verify_in_container(
         runtime, "run", "--rm", "-i",
         "--network=none",
         "--read-only",
-        "--tmpfs", "/work:rw,exec,size=64m",
-        "--tmpfs", "/tmp:rw,noexec,size=16m",
+        "--tmpfs", "/work:rw,exec,size=64m,mode=1777",
+        "--tmpfs", "/tmp:rw,noexec,size=16m,mode=1777",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--pids-limit=64",
@@ -333,6 +333,10 @@ def verify_c_solution(
         (src_dir / "solution.c").write_text(solution_code, encoding="utf-8")
         (src_dir / "harness.c").write_text(harness_code, encoding="utf-8")
         (src_dir / "grader_main.c").write_text(_grader_main_source(nonce), encoding="utf-8")
+        if os.name != "nt":
+            os.chmod(src_dir, 0o755)
+            for fn in ("solution.c", "harness.c", "grader_main.c"):
+                os.chmod(src_dir / fn, 0o644)
 
         if runtime is not None:
             return _verify_in_container(runtime, src_dir, nonce, expected_stdout, timeout_s, stdin_data=stdin_data)

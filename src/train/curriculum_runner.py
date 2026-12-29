@@ -411,8 +411,8 @@ def main() -> None:
                         },
                     )
 
-            # End-of-round STRICT EXAM!
-            exam = run_standard_exam_torch(model, tok, device=device, use_bf16=use_bf16, step=global_step)
+            # End-of-round STRICT EXAM (uses split='train' so held-out test items never leak!)
+            exam = run_standard_exam_torch(model, tok, device=device, use_bf16=use_bf16, step=global_step, split="train")
             stage_score = _stage_score_from_exam(exam, stage)
             prev_scores = {
                 t: _stage_score_from_exam(exam, t) for t in range(stage)

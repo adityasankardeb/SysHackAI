@@ -75,17 +75,18 @@ class SystemsACI:
         return f"{text[:half]}\n...[truncated {len(text) - limit} chars]...\n{text[-half:]}"
 
     def _run_in_container(self, runtime: str, shell_cmd: str, stdin_data: str = "", timeout_s: float = 10.0) -> subprocess.CompletedProcess[str]:
+        uid_arg = f"{os.getuid()}:{os.getgid()}" if (hasattr(os, "getuid") and os.getuid() != 0) else "65534:65534"
         cmd = [
             runtime, "run", "--rm", "-i",
             "--network=none",
             "--read-only",
-            "--tmpfs", "/tmp:rw,noexec,size=16m",
+            "--tmpfs", "/tmp:rw,noexec,size=16m,mode=1777",
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
             "--pids-limit=64",
             "--memory=256m",
             "--cpus=1.0",
-            "--user=65534:65534",
+            f"--user={uid_arg}",
             "-v", f"{self.workspace}:/work:rw",
             "-w", "/work",
             DEFAULT_CONTAINER_IMAGE,

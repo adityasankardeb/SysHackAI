@@ -23,8 +23,10 @@ jobs:
       - name: Install NumPy
         run: python -m pip install --upgrade pip numpy
 
-      - name: Verify gcc is available
-        run: gcc --version
+      - name: Verify gcc is available & pull sandbox container image
+        run: |
+          gcc --version
+          docker pull gcc:14-bookworm
 
       - name: Syntax check all Python modules
         run: python -m compileall -q src benchmarks scripts tests
@@ -39,6 +41,9 @@ jobs:
 
       - name: Verify official C11 Capstone Project oracle
         run: python -m src.rl.capstone --oracle --allow-local-unsafe
+
+      - name: Verify held-out coding eval loop (split=test)
+        run: python scripts/eval_coder_loop.py --oracle --split test --allow-local-unsafe
 
   torch-parity:
     name: PyTorch vs NumPy Reference Parity

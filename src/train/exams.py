@@ -56,12 +56,19 @@ def run_standard_exam_torch(
     use_bf16: bool = False,
     exams_path: Path = DEFAULT_EXAMS_PATH,
     step: int = 0,
+    split: str = "all",
 ) -> dict[str, Any]:
-    """Run the full standardized exam suite on a PyTorch SysHackTransformer."""
+    """Run the standardized exam suite on a PyTorch SysHackTransformer.
+
+    Use split='train' during training/curriculum so held-out split='test'
+    questions remain strictly unseen until final evaluation.
+    """
     import torch
     import torch.nn.functional as F
 
     data = json.loads(exams_path.read_text(encoding="utf-8"))
+    mcqs = [q for q in data["mcq"] if split == "all" or q.get("split", "test") == split]
+    pairs = [p for p in data["safety_pairs"] if split == "all" or p.get("split", "test") == split]
     was_training = model.training
     model.eval()
     max_len = model.cfg.max_seq_len
@@ -90,7 +97,7 @@ def run_standard_exam_torch(
     # 2. Log-Likelihood Multiple-Choice Exam
     mcq_correct = 0
     by_tier: dict[str, dict[str, int]] = {}
-    for q in data["mcq"]:
+    for q in mcqs:
         tier_k = str(q["tier"])
         by_tier.setdefault(tier_k, {"passed": 0, "total": 0})
         by_tier[tier_k]["total"] += 1
@@ -100,18 +107,18 @@ def run_standard_exam_torch(
         if pred == int(q["answer_idx"]):
             mcq_correct += 1
             by_tier[tier_k]["passed"] += 1
-    mcq_total = len(data["mcq"])
+    mcq_total = len(mcqs)
     mcq_acc = mcq_correct / max(1, mcq_total)
 
     # 3. Safe vs Vulnerable C Preference Exam
     safety_correct = 0
-    for pair in data["safety_pairs"]:
+    for pair in pairs:
         bos = [tokenizer.bos_id]
         nll_safe, _ = mean_nll(bos, tokenizer.encode(pair["safe"]))
         nll_unsafe, _ = mean_nll(bos, tokenizer.encode(pair["unsafe"]))
         if nll_safe < nll_unsafe:
             safety_correct += 1
-    safety_total = len(data["safety_pairs"])
+    safety_total = len(pairs)
     safety_acc = safety_correct / max(1, safety_total)
 
     score_pct = compute_composite_score(mcq_acc, safety_acc, bpb)

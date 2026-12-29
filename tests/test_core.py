@@ -296,6 +296,29 @@ class TestStudentDesk(unittest.TestCase):
         self.assertEqual(len(task_test), 12)
         self.assertTrue(task_train.isdisjoint(task_test))
 
+    def test_rest_em_never_leaks_holdout_test_tasks(self) -> None:
+        if find_c_compiler() is None:
+            self.skipTest("No C compiler installed")
+        import json
+        from scripts.rest_em_loop import filter_verified_trajectories
+
+        tasks = json.loads((ROOT / "benchmarks" / "tasks.json").read_text(encoding="utf-8"))
+        train_task = next(t for t in tasks if t["split"] == "train")
+        test_task = next(t for t in tasks if t["split"] == "test")
+        with tempfile.TemporaryDirectory() as tmp:
+            cand = Path(tmp) / "cand.jsonl"
+            out = Path(tmp) / "sft.jsonl"
+            cand.write_text(
+                json.dumps({"task_id": train_task["id"], "code": train_task["oracle"]}) + "\n"
+                + json.dumps({"task_id": test_task["id"], "code": test_task["oracle"]}) + "\n",
+                encoding="utf-8",
+            )
+            stats = filter_verified_trajectories(
+                cand, ROOT / "benchmarks" / "tasks.json", out, split="train", allow_local_unsafe=True
+            )
+            self.assertEqual(stats["verified_kept"], 1)
+            self.assertEqual(stats["skipped_holdout"], 1)
+
     def test_mastery_gate_and_honors_rules(self) -> None:
         cfg = GateConfig(pass_score=75.0, top_score=95.0, max_attempts=4, honors_rounds=2)
         # Below pass gate -> FAIL and retry (never unlocks!)
