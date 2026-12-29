@@ -356,8 +356,8 @@
 <div class="wrap">
   <header>
     <div class="brand">
-      <h1>SysHackAI · Student Desk</h1>
-      <p>Watch your AI study systems engineering step by step — in plain English</p>
+      <h1>SysHackAI · Live AI Build &amp; Learning Tracker</h1>
+      <p>See what your AI is building, testing, and learning — explained in plain English</p>
     </div>
     <div class="controls">
       <span id="statePill" class="pill"><span class="dot"></span><span id="stateLabel">Waiting to study</span></span>
@@ -367,6 +367,40 @@
       <button id="themeBtn" title="Toggle Day / Night study lamp">🌙 Night</button>
     </div>
   </header>
+
+  <!-- Plain-English Real Coding & Non-Lethal Drone AI Tracker -->
+  <div class="card" style="margin-bottom:18px">
+    <h2>How Your Coding AI Is Building &amp; Learning <span id="coderOverallPill" class="pill">Ready for Step 1</span></h2>
+    <p class="subtle" id="coderPlainSummary" style="margin:0 0 12px">
+      Every change goes through 4 honest checks: <strong>Baseline test</strong> (before training) → <strong>Practice &amp; Docker safety filter</strong> → <strong>Fine-tuning on passing code</strong> → <strong>Secret final exam</strong> (to prove it actually improved).
+    </p>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px" class="trio-grid">
+      <div class="stat">
+        <div class="label">1. Before Training</div>
+        <div class="val" id="ctBaseVal">Not tested</div>
+        <div class="hint" id="ctBaseHint">Run eval_coder_loop.py first</div>
+      </div>
+      <div class="stat">
+        <div class="label">2. Practice &amp; Filter</div>
+        <div class="val" id="ctPracVal">0 passed</div>
+        <div class="hint" id="ctPracHint">Only code passing Docker + ASan/UBSan is kept</div>
+      </div>
+      <div class="stat">
+        <div class="label">3. Fine-Tuning (GPU)</div>
+        <div class="val" id="ctTrainVal">Not started</div>
+        <div class="hint" id="ctTrainHint">QLoRA / GRPO on your RTX 4050</div>
+      </div>
+      <div class="stat">
+        <div class="label">4. Final Score (After)</div>
+        <div class="val" id="ctAfterVal">—</div>
+        <div class="hint" id="ctAfterHint">Secret test tasks + Drone SITL</div>
+      </div>
+    </div>
+    <div style="margin-top:12px">
+      <div class="subtle" style="margin-bottom:4px" id="ctSampleLabel">Latest verified code written by the AI:</div>
+      <div class="notebook writing" id="ctSampleBox" style="max-height:110px">No AI-generated C11 or drone code recorded yet. Run make_candidates.py + rest_em_loop.py to see verified code appear here live.</div>
+    </div>
+  </div>
 
   <!-- Top Row: Desk Scene + How Much Is Left -->
   <div class="grid-top">
@@ -872,6 +906,77 @@ function renderExams(exams, onlineSources) {
     </tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+function renderCoderTracker(ct) {
+  const pill = $("coderOverallPill");
+  if (!ct) return;
+  const base = ct.baseline;
+  const tuned = ct.tuned;
+  const lora = ct.lora_state;
+  const grpo = ct.grpo_state;
+
+  if (base) {
+    $("ctBaseVal").textContent = `${base.passed}/${base.total} (${base.pass_rate_pct}%)`;
+    $("ctBaseHint").textContent = "Starting score on unseen tasks";
+  } else {
+    $("ctBaseVal").textContent = "Not tested";
+    $("ctBaseHint").textContent = "Run eval_coder_loop.py --output .cache\\baseline.json";
+  }
+
+  const cand = ct.candidates_count || 0;
+  const sft = ct.sft_verified_count || 0;
+  $("ctPracVal").textContent = `${sft} / ${cand} passed`;
+  $("ctPracHint").textContent = cand
+    ? `${Math.round(100 * sft / cand)}% passed sealed Docker + sanitizers`
+    : "Only code passing Docker + sanitizers is kept";
+
+  if (grpo && grpo.max_steps) {
+    $("ctTrainVal").textContent = `GRPO ${grpo.step}/${grpo.max_steps}`;
+    $("ctTrainHint").textContent = grpo.loss != null ? `Loss: ${Number(grpo.loss).toFixed(3)}` : "RL training active";
+  } else if (lora && lora.max_steps) {
+    $("ctTrainVal").textContent = `Step ${lora.step}/${lora.max_steps}`;
+    $("ctTrainHint").textContent = lora.loss != null ? `Loss: ${Number(lora.loss).toFixed(3)}` : (ct.adapter_ready ? "Adapter saved!" : "Fine-tuning...");
+  } else if (ct.merged_ready) {
+    $("ctTrainVal").textContent = "Merged Ready";
+    $("ctTrainHint").textContent = "Model merged at .cache\\merged";
+  } else if (ct.adapter_ready) {
+    $("ctTrainVal").textContent = "Trained";
+    $("ctTrainHint").textContent = "LoRA adapter saved at .cache\\lora_out";
+  } else {
+    $("ctTrainVal").textContent = "Not started";
+    $("ctTrainHint").textContent = "QLoRA / GRPO on your RTX 4050";
+  }
+
+  if (tuned) {
+    const d = ct.delta_pct;
+    const dStr = d == null ? "" : ` (${d >= 0 ? "+" : ""}${d}%)`;
+    $("ctAfterVal").textContent = `${tuned.passed}/${tuned.total} (${tuned.pass_rate_pct}%)${dStr}`;
+    $("ctAfterHint").textContent = ct.drone_eval ? `Drone SITL: ${ct.drone_eval.passed}/${ct.drone_eval.total}` : "Held-out C11 test tasks";
+  } else {
+    $("ctAfterVal").textContent = ct.drone_eval ? `Drone ${ct.drone_eval.passed}/${ct.drone_eval.total}` : "—";
+    $("ctAfterHint").textContent = "Waiting for post-training eval";
+  }
+
+  if (tuned && ct.delta_pct > 0) {
+    pill.textContent = `Improved +${ct.delta_pct}%`;
+    pill.className = "pill studying";
+  } else if (lora || grpo || sft > 0) {
+    pill.textContent = "Learning in progress";
+    pill.className = "pill warmup";
+  } else if (base) {
+    pill.textContent = `Baseline: ${base.pass_rate_pct}%`;
+    pill.className = "pill";
+  } else {
+    pill.textContent = "Ready for Step 1";
+    pill.className = "pill";
+  }
+
+  const sample = ct.latest_verified_sample;
+  if (sample) {
+    $("ctSampleLabel").textContent = `Latest verified code (${sample.task_id || "task"} · Tier ${sample.tier ?? "?"}):`;
+    $("ctSampleBox").textContent = sample.completion || sample.code || "";
+  }
+}
+
 function renderState(data, isDemo = false) {
   const sel = $("runSelect");
   if (!isDemo && data.runs) {
@@ -883,6 +988,7 @@ function renderState(data, isDemo = false) {
     if (current && data.runs.includes(current)) sel.value = current;
   }
 
+  renderCoderTracker(data.coder_tracker);
   renderBookshelf(data.tiers, data.status && data.status.mastery);
   renderTrioLive(data.all_agents, data.capstone);
   renderArena(data.arena);
@@ -1005,6 +1111,20 @@ function tickDemo() {
   ];
   renderState({
     active_run: "DEMO_PREVIEW",
+    coder_tracker: {
+      baseline: { passed: 6, total: 16, pass_rate_pct: 37.5 },
+      tuned: s >= 150 ? { passed: 11, total: 16, pass_rate_pct: 68.8 } : null,
+      delta_pct: s >= 150 ? 31.3 : null,
+      candidates_count: Math.min(128, Math.floor(s * 0.7)),
+      sft_verified_count: Math.min(54, Math.floor(s * 0.3)),
+      lora_state: { step: Math.min(40, Math.floor(s / 5)), max_steps: 40, loss: +(1.9 - s * 0.006).toFixed(3) },
+      adapter_ready: s >= 150,
+      merged_ready: s >= 180,
+      latest_verified_sample: {
+        task_id: "def_rbac_policy_eval", tier: 0,
+        completion: "bool rbac_allow(uint32_t subject_roles, uint32_t required_roles, uint8_t subject_clearance, uint8_t min_clearance, bool revoked) {\n    if (revoked || required_roles == 0u) return false;\n    if (subject_clearance < min_clearance) return false;\n    return (subject_roles & required_roles) == required_roles;\n}"
+      }
+    },
     tiers: cachedTiers.length ? cachedTiers : [
       { id: 0, title: "Foundations", subtitle: "C, bits, POSIX & safe I/O", docs: [{}], passed: 3, total: 3 },
       { id: 1, title: "Systems Prog.", subtitle: "Arenas, rings & protocols", docs: [{}], passed: 2, total: 2 },

@@ -55,6 +55,94 @@ def _infer_tier(name: str) -> int:
     return 0
 
 
+def _count_jsonl_rows(path: Path) -> tuple[int, dict[str, Any] | None]:
+    if not path.is_file():
+        return 0, None
+    count = 0
+    last_row: dict[str, Any] | None = None
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            count += 1
+            try:
+                parsed = json.loads(line)
+                if isinstance(parsed, dict):
+                    last_row = parsed
+            except json.JSONDecodeError:
+                continue
+    except OSError:
+        return 0, None
+    return count, last_row
+
+
+def _read_trainer_state(folder: Path) -> dict[str, Any] | None:
+    if not folder.is_dir():
+        return None
+    candidates = [folder / "trainer_state.json"] + sorted(
+        folder.glob("checkpoint-*/trainer_state.json"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    for fp in candidates:
+        data = _read_json(fp)
+        if isinstance(data, dict):
+            hist = data.get("log_history") or []
+            last_loss = next((h.get("loss") for h in reversed(hist) if isinstance(h, dict) and "loss" in h), None)
+            return {
+                "step": int(data.get("global_step", 0)),
+                "max_steps": int(data.get("max_steps", 0)),
+                "epoch": data.get("epoch"),
+                "loss": last_loss,
+            }
+    return None
+
+
+def _collect_coder_tracker(root: Path) -> dict[str, Any]:
+    """Summarize the real Coding & Non-Lethal Drone AI build loop in plain English."""
+    cache = root / ".cache"
+    baseline = None
+    for name in ("baseline.json", "eval_before.json"):
+        data = _read_json(cache / name)
+        if isinstance(data, dict):
+            baseline = data
+            break
+
+    tuned = None
+    for name in ("tuned.json", "eval_after.json", "eval_latest.json"):
+        data = _read_json(cache / name)
+        if isinstance(data, dict):
+            tuned = data
+            break
+
+    cand_count, last_cand = _count_jsonl_rows(cache / "candidates.jsonl")
+    sft_count, last_sft = _count_jsonl_rows(cache / "sft_traces.jsonl")
+    lora_state = _read_trainer_state(cache / "lora_out")
+    grpo_state = _read_trainer_state(cache / "grpo_out")
+    adapter_ready = (cache / "lora_out" / "adapter").is_dir()
+    merged_ready = (cache / "merged").is_dir()
+    drone_eval = _read_json(cache / "drone_eval_latest.json")
+
+    delta_pct = None
+    if baseline and tuned and "pass_rate_pct" in baseline and "pass_rate_pct" in tuned:
+        delta_pct = round(float(tuned["pass_rate_pct"]) - float(baseline["pass_rate_pct"]), 1)
+
+    return {
+        "baseline": baseline,
+        "tuned": tuned,
+        "delta_pct": delta_pct,
+        "candidates_count": cand_count,
+        "sft_verified_count": sft_count,
+        "latest_verified_sample": last_sft or last_cand,
+        "lora_state": lora_state,
+        "grpo_state": grpo_state,
+        "adapter_ready": adapter_ready,
+        "merged_ready": merged_ready,
+        "drone_eval": drone_eval if isinstance(drone_eval, dict) else None,
+    }
+
+
 def collect_desk_state(root: Path, requested_run: str | None = None) -> dict[str, Any]:
     """Assemble live study-desk state from disk (always honest, never fabricated)."""
     runs_dir = root / ".cache" / "runs"
@@ -162,6 +250,7 @@ def collect_desk_state(root: Path, requested_run: str | None = None) -> dict[str
         "tiers": [dict(id=k, **v) for k, v in sorted(tier_meta.items())],
         "tokenizer": tok_info,
         "benchmark": bench if isinstance(bench, dict) else None,
+        "coder_tracker": _collect_coder_tracker(root),
     }
 
 

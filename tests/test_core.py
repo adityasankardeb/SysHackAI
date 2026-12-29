@@ -391,6 +391,18 @@ class TestStudentDesk(unittest.TestCase):
             self.assertIn("tokenizer", state)
             self.assertIsNotNone(state["tokenizer"])
             self.assertGreaterEqual(state["tokenizer"]["vocab_size"], 256)
+            self.assertIn("coder_tracker", state)
+
+            # Verify coder_tracker summarizes baseline vs tuned & verified SFT traces
+            import json
+            (root / ".cache" / "baseline.json").write_text(json.dumps({"passed": 5, "total": 16, "pass_rate_pct": 31.3}), encoding="utf-8")
+            (root / ".cache" / "tuned.json").write_text(json.dumps({"passed": 10, "total": 16, "pass_rate_pct": 62.5}), encoding="utf-8")
+            (root / ".cache" / "sft_traces.jsonl").write_text(json.dumps({"task_id": "t0_safe_add_u64", "tier": 0, "completion": "bool ok;"}) + "\n", encoding="utf-8")
+            state2 = collect_desk_state(root)
+            ct = state2["coder_tracker"]
+            self.assertEqual(ct["delta_pct"], 31.2)
+            self.assertEqual(ct["sft_verified_count"], 1)
+            self.assertEqual(ct["latest_verified_sample"]["task_id"], "t0_safe_add_u64")
 
     def test_exam_scoring_and_bpb(self) -> None:
         # 1 nat/token on 1 token/byte == 1/ln(2) ~= 1.4427 bits/byte
