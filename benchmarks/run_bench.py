@@ -55,6 +55,7 @@ def main() -> None:
             t["harness"],
             expected_stdout=t.get("expected_stdout"),
             allow_local_unsafe=args.allow_local_unsafe,
+            forbidden_calls=t.get("forbidden_calls", ()),
         )
         status = "PASS" if res.passed else f"FAIL ({res.stage})"
         print(f"[{status}] T{tier} {tid} — reward={res.reward:.2f}")

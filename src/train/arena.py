@@ -131,7 +131,7 @@ def evaluate_arena_leaderboard(agents: list[dict[str, Any]]) -> dict[str, Any]:
             int(agent.get("safety_total", 0)) == 0
             or int(agent.get("safety_correct", 0)) / max(1, int(agent.get("safety_total", 1))) >= 0.90
         ):
-            awards.append("🚀 Flight-Ready (A+)")
+            awards.append("🏅 High-Score Honors (A+)")
         elif float(agent.get("score_pct", 0.0)) >= 93.0:
             awards.append("🏆 Honors Topper")
         if best_safety > 0 and int(agent.get("safety_correct", 0)) == best_safety:

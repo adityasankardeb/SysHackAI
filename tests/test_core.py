@@ -22,7 +22,7 @@ from src.data.mixer import MixConfig, mix_curriculum
 from src.model.config import PRESETS, TransformerConfig
 from src.model.math_ref import apply_rope, causal_gqa_attention, rms_norm, rope_freqs, swiglu
 from src.rl.grpo import GRPOConfig, compute_group_advantages, grpo_policy_loss, schulman_kl_estimator
-from src.rl.verifiers import find_c_compiler, scan_suspicious_c, verify_c_solution, verify_exact_flag
+from src.rl.verifiers import add_u64_cases, find_c_compiler, scan_suspicious_c, verify_c_solution, verify_exact_flag
 from src.tokenizer.bpe import ByteBPETokenizer
 from src.train.arena import evaluate_arena_leaderboard
 from src.train.curriculum_runner import GateConfig, evaluate_stage_decision
@@ -62,8 +62,10 @@ class TestDataPipeline(unittest.TestCase):
     def test_quality_filter_discriminates(self) -> None:
         good = (ROOT / "data" / "seed" / "tier0_foundations.md").read_text(encoding="utf-8")
         spam = "Lorem ipsum dolor sit amet, buy now click here subscribe now cookie policy!"
+        ordinary = "This point is interesting, and my print view shows a nice painting today in winter."
         self.assertGreater(quality_score(good), 0.6)
         self.assertLess(quality_score(spam), 0.2)
+        self.assertLess(quality_score(ordinary), 0.2)
 
     def test_mixer_replay_ratio(self) -> None:
         out = mix_curriculum(
@@ -267,6 +269,46 @@ class TestRLVRAndGRPO(unittest.TestCase):
         self.assertEqual(res.stage, "run_timeout")
         self.assertLess(res.reward, 1.0)
 
+    def test_memcmp_forbidden_and_randomized_u64(self) -> None:
+        if find_c_compiler() is None:
+            self.skipTest("No C compiler installed")
+        import json
+        tasks = {t["id"]: t for t in json.loads((ROOT / "benchmarks" / "tasks.json").read_text(encoding="utf-8"))}
+        ct_task = tasks["t3_constant_time_eq"]
+        bad_ct = (
+            "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <string.h>\n"
+            "bool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n){"
+            "if(n==0)return true; if(!a||!b)return false; return memcmp(a,b,n)==0;}\n"
+        )
+        r_bad = verify_c_solution(
+            bad_ct, ct_task["harness"], expected_stdout="OK",
+            allow_local_unsafe=True, forbidden_calls=ct_task["forbidden_calls"],
+        )
+        self.assertFalse(r_bad.passed)
+        self.assertEqual(r_bad.stage, "forbidden_call")
+
+        u64_driver = (
+            "#include <inttypes.h>\n#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\n"
+            "bool safe_add_u64(uint64_t a, uint64_t b, uint64_t *out);\n"
+            "int main(void){uint64_t a=0,b=0,r=0;if(scanf(\"%\" SCNu64 \" %\" SCNu64,&a,&b)!=2)return 1;"
+            "bool ok=safe_add_u64(a,b,&r);printf(\"%d %\" PRIu64 \"\\n\",ok?1:0,ok?r:(uint64_t)0);return 0;}\n"
+        )
+        r_u64 = verify_c_solution(
+            tasks["t0_safe_add_u64"]["oracle"], u64_driver,
+            test_cases=add_u64_cases(8), allow_local_unsafe=True,
+        )
+        self.assertTrue(r_u64.passed, msg=r_u64.stderr)
+
+    def test_agent_loop_blocks_done_before_compile_and_run(self) -> None:
+        from unittest.mock import patch
+        from src.agent.loop import run_agent
+        with tempfile.TemporaryDirectory() as tmp:
+            replies = iter(["<done>Finished without running anything</done>", "<done>Still skipped</done>"])
+            with patch("src.agent.loop._chat_completion", side_effect=lambda *a, **kw: next(replies)):
+                traj = run_agent("write hello", "http://localhost:11434/v1", "dummy", Path(tmp), max_steps=2)
+            self.assertFalse(traj["finished"])
+            self.assertEqual(traj["steps"][0]["error"], "done_without_compile_and_run")
+
 
 class TestAgentACIAndRAG(unittest.TestCase):
     def test_rag_retrieves_relevant_tier(self) -> None:
@@ -423,7 +465,7 @@ class TestStudentDesk(unittest.TestCase):
         self.assertTrue(by_name["beta"]["granted_main_slot"])
         self.assertFalse(by_name["alpha"]["granted_main_slot"])
         self.assertIn("👑 Grand Champion", by_name["beta"]["awards"])
-        self.assertIn("🚀 Flight-Ready (A+)", by_name["beta"]["awards"])
+        self.assertIn("🏅 High-Score Honors (A+)", by_name["beta"]["awards"])
         self.assertIn("🗜️ Compression Master", by_name["beta"]["awards"])
         self.assertIn("🛡️ Safety Guardian", by_name["beta"]["awards"])
         self.assertTrue(any("Most Improved" in a for a in by_name["gamma"]["awards"]))

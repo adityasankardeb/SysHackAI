@@ -43,7 +43,10 @@ def quality_score(text: str) -> float:
         return 0.1
 
     unique_ratio = len(set(words)) / len(words)
-    keyword_hits = sum(1 for kw in _SYSTEMS_KEYWORDS if kw in lower)
+    word_set = set(words)
+    keyword_hits = sum(1 for kw in _SYSTEMS_KEYWORDS if kw in word_set)
+    if keyword_hits < 2:
+        return 0.1
     keyword_score = min(1.0, keyword_hits / 6.0)
     structure_score = 0.0
     if "```" in stripped or "{" in stripped and ";" in stripped:

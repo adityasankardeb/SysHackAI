@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -94,7 +95,7 @@ class SystemsACI:
             "-v", f"{self.workspace}:/work:rw",
             "-w", "/work",
             DEFAULT_CONTAINER_IMAGE,
-            "sh", "-c", f"timeout -s KILL {sec_limit}s sh -c {json.dumps(shell_cmd)}",
+            "sh", "-c", f"timeout -s KILL {sec_limit}s sh -c {shlex.quote(shell_cmd)}",
         ]
         try:
             return subprocess.run(cmd, input=stdin_data, capture_output=True, text=True, timeout=timeout_s + 5.0)
@@ -131,8 +132,8 @@ class SystemsACI:
                 runtime = detect_container_runtime()
                 if runtime is not None:
                     cflags = " ".join(FIXED_CFLAGS)
-                    srcs = " ".join(f'"{s}"' for s in sources)
-                    res = self._run_in_container(runtime, f'gcc {cflags} {srcs} -o "{out_rel}"', timeout_s=15.0)
+                    srcs = " ".join(shlex.quote(s) for s in sources)
+                    res = self._run_in_container(runtime, f"gcc {cflags} {srcs} -o {shlex.quote(out_rel)}", timeout_s=15.0)
                 elif self.allow_local_unsafe:
                     compiler = find_c_compiler()
                     if compiler is None:
@@ -160,8 +161,13 @@ class SystemsACI:
                 timeout_s = float(args.get("timeout_s", 5.0))
                 runtime = detect_container_runtime()
                 if runtime is not None:
-                    quoted_args = " ".join(f'"{a}"' for a in cmd_args)
-                    res = self._run_in_container(runtime, f'"./{bin_rel}" {quoted_args}', stdin_data=stdin_data, timeout_s=timeout_s * 3.0)
+                    quoted_args = " ".join(shlex.quote(a) for a in cmd_args)
+                    res = self._run_in_container(
+                        runtime,
+                        f"{shlex.quote('./' + bin_rel)} {quoted_args}",
+                        stdin_data=stdin_data,
+                        timeout_s=timeout_s * 3.0,
+                    )
                 elif self.allow_local_unsafe:
                     res = subprocess.run(
                         [str(self.workspace / bin_rel), *cmd_args],

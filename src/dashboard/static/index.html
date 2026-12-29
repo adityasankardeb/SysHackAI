@@ -580,7 +580,7 @@
 
   <!-- Exam Report Card -->
   <div class="card" style="margin-bottom:18px">
-    <h2>NASA-Standard Entrance Exam Report Card <span id="examBadge" class="pill">No exam taken yet</span></h2>
+    <h2>Systems Engineering Practice Exam <span id="examBadge" class="pill">No exam taken yet</span></h2>
     <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-top:8px">
       <div class="stat">
         <div class="label">Latest Grade</div>
@@ -916,7 +916,7 @@ function renderState(data, isDemo = false) {
   pill.className = "pill " + (isDemo ? "demo" : phase);
   dot.className = "dot" + (phase !== "done" ? " pulse" : "");
   const labelMap = { warmup: "Warming up", studying: "Deep studying", reviewing: "Reviewing notes", done: "Session complete!" };
-  $("stateLabel").textContent = (isDemo ? "DEMO · " : "") + (labelMap[phase] || phase);
+  $("stateLabel").textContent = (isDemo ? "DEMO ANIMATION (not real results) · " : "") + (labelMap[phase] || phase);
 
   $("phWarmup").classList.toggle("active", phase === "warmup");
   $("phStudying").classList.toggle("active", phase === "studying");

@@ -70,6 +70,8 @@ def run_agent(
     ]
     steps: list[dict[str, Any]] = []
     finished = False
+    compiled = False
+    ran = False
 
     for step_idx in range(max_steps):
         reply = _chat_completion(base_url, model, messages)
@@ -77,9 +79,13 @@ def run_agent(
 
         done_m = _DONE_RE.search(reply)
         if done_m:
-            steps.append({"step": step_idx, "assistant": reply, "done": done_m.group(1).strip()})
-            finished = True
-            break
+            if compiled and ran:
+                steps.append({"step": step_idx, "assistant": reply, "done": done_m.group(1).strip()})
+                finished = True
+                break
+            messages.append({"role": "user", "content": "<tool_result>Not accepted: compile and run your code first.</tool_result>"})
+            steps.append({"step": step_idx, "assistant": reply, "error": "done_without_compile_and_run"})
+            continue
 
         try:
             call = parse_tool_call(reply)
@@ -97,6 +103,12 @@ def run_agent(
 
         tool_name, args = call
         result = aci.execute(tool_name, args)
+        if tool_name == "write_file" and result.ok:
+            compiled, ran = False, False
+        elif tool_name == "compile_c":
+            compiled, ran = result.ok, False
+        elif tool_name == "run_binary":
+            ran = compiled and result.ok
         messages.append({"role": "user", "content": f"<tool_result>{result.observation}</tool_result>"})
         steps.append({"step": step_idx, "tool": tool_name, "args": args, "ok": result.ok, "obs": result.observation})
 

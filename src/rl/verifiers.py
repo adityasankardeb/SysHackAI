@@ -42,6 +42,13 @@ FIXED_CFLAGS: tuple[str, ...] = (
     "-fstack-protector-strong",
 )
 
+SAN_FLAGS: tuple[str, ...] = (
+    "-fsanitize=address,undefined",
+    "-fno-sanitize-recover=all",
+)
+
+_SAN_SUPPORT_CACHE: dict[str, tuple[str, ...]] = {}
+
 DEFAULT_CONTAINER_IMAGE = os.environ.get("SYSHACK_SANDBOX_IMAGE", "gcc:14-bookworm")
 
 _BAD_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]\s*(?:/|\\|\.\.|[A-Za-z]:)', re.MULTILINE)
@@ -79,11 +86,37 @@ def find_c_compiler() -> str | None:
     return None
 
 
-def detect_container_runtime() -> str | None:
-    for rt in ("docker", "podman"):
-        if shutil.which(rt):
-            return rt
-    return None
+def _host_san_flags(compiler: str) -> tuple[str, ...]:
+    """Return SAN_FLAGS if the host compiler can link ASan+UBSan, else ()."""
+    if compiler in _SAN_SUPPORT_CACHE:
+        return _SAN_SUPPORT_CACHE[compiler]
+    with tempfile.TemporaryDirectory(prefix="syshack_san_") as tmp:
+        cfile = Path(tmp) / "probe.c"
+        exe = Path(tmp) / ("probe.exe" if os.name == "nt" else "probe")
+        cfile.write_text("int main(void){return 0;}\n", encoding="utf-8")
+        try:
+            res = subprocess.run(
+                [compiler, *FIXED_CFLAGS, *SAN_FLAGS, str(cfile), "-o", str(exe)],
+                capture_output=True, text=True, timeout=5.0,
+            )
+            flags = SAN_FLAGS if res.returncode == 0 else ()
+        except Exception:
+            flags = ()
+    _SAN_SUPPORT_CACHE[compiler] = flags
+    return flags
+
+
+def add_u64_cases(n: int = 10) -> list[tuple[str, str]]:
+    """Generate un-guessable randomized uint64_t addition (a, b) -> (ok, sum) cases."""
+    rng = secrets.SystemRandom()
+    top = (1 << 64) - 1
+    cases: list[tuple[str, str]] = []
+    for _ in range(n):
+        a = rng.choice([0, 1, top, rng.getrandbits(64)])
+        b = rng.choice([0, 1, top, rng.getrandbits(64)])
+        expected = f"1 {a + b}" if a + b <= top else "0 0"
+        cases.append((f"{a} {b}\n", expected))
+    return cases
 
 
 def _strip_comments_and_strings(code: str) -> str:
@@ -113,6 +146,13 @@ def scan_suspicious_c(solution_code: str) -> str | None:
     m_call = _FORBIDDEN_CALLS_RE.search(cleaned)
     if m_call:
         return f"forbidden libc/process/IO call in solution: {m_call.group(0).strip()}"
+    return None
+
+
+def detect_container_runtime() -> str | None:
+    for rt in ("docker", "podman"):
+        if shutil.which(rt):
+            return rt
     return None
 
 
@@ -205,19 +245,18 @@ def _verify_in_container(
     stdin_data: str | None = None,
     test_cases: Sequence[tuple[str, str]] | None = None,
 ) -> VerifyResult:
-    cflags = " ".join(FIXED_CFLAGS)
+    cflags = " ".join((*FIXED_CFLAGS, *SAN_FLAGS))
+    san_link = " ".join(SAN_FLAGS)
     sec_limit = max(1, int(math.ceil(timeout_s)))
 
     if test_cases is not None:
         # Separate-process verification with NO nonce in C memory!
-        # Step 1: compile once inside an ephemeral container? Even simpler: pass N cases via a
-        # single multi-invocation script OR run each case inside its own container with `timeout -s KILL`.
         for idx, (case_in, case_expected) in enumerate(test_cases):
             shell_cmd = (
-                f"set -e; "
+                f"set -e; export ASAN_OPTIONS=detect_leaks=0; "
                 f"gcc {cflags} -c /src/solution.c -o /work/solution.o && "
                 f"gcc {cflags} -c /src/harness.c -o /work/harness.o && "
-                f"gcc -fno-common -fstack-protector-strong /work/solution.o /work/harness.o -o /work/test_bin && "
+                f"gcc -fno-common -fstack-protector-strong {san_link} /work/solution.o /work/harness.o -o /work/test_bin && "
                 f"cd /work && exec timeout -s KILL {sec_limit}s /work/test_bin"
             )
             try:
@@ -243,11 +282,11 @@ def _verify_in_container(
 
     assert nonce is not None
     shell_cmd = (
-        f"set -e; "
+        f"set -e; export ASAN_OPTIONS=detect_leaks=0; "
         f"gcc {cflags} -c /src/solution.c -o /work/solution.o && "
         f"gcc {cflags} -Dmain=syshack_harness_main -c /src/harness.c -o /work/harness.o && "
         f"gcc {cflags} -c /src/grader_main.c -o /work/grader_main.o && "
-        f"gcc -fno-common -fstack-protector-strong /work/solution.o /work/harness.o /work/grader_main.o -o /work/test_bin && "
+        f"gcc -fno-common -fstack-protector-strong {san_link} /work/solution.o /work/harness.o /work/grader_main.o -o /work/test_bin && "
         f"cd /work && exec timeout -s KILL {sec_limit}s /work/test_bin"
     )
     try:
@@ -280,6 +319,8 @@ def _verify_local_dev(
     test_cases: Sequence[tuple[str, str]] | None = None,
 ) -> VerifyResult:
     env = _scrubbed_env(src_dir)
+    san_flags = _host_san_flags(compiler)
+    cflags = (*FIXED_CFLAGS, *san_flags)
     sol_o = src_dir / "solution.o"
     har_o = src_dir / "harness.o"
     exe_name = "test_bin.exe" if os.name == "nt" else "test_bin"
@@ -287,17 +328,17 @@ def _verify_local_dev(
 
     if test_cases is not None:
         compile_steps = [
-            [compiler, *FIXED_CFLAGS, "-c", str(src_dir / "solution.c"), "-o", str(sol_o)],
-            [compiler, *FIXED_CFLAGS, "-c", str(src_dir / "harness.c"), "-o", str(har_o)],
-            [compiler, "-fno-common", str(sol_o), str(har_o), "-o", str(exe_file)],
+            [compiler, *cflags, "-c", str(src_dir / "solution.c"), "-o", str(sol_o)],
+            [compiler, *cflags, "-c", str(src_dir / "harness.c"), "-o", str(har_o)],
+            [compiler, "-fno-common", *san_flags, str(sol_o), str(har_o), "-o", str(exe_file)],
         ]
     else:
         grd_o = src_dir / "grader_main.o"
         compile_steps = [
-            [compiler, *FIXED_CFLAGS, "-c", str(src_dir / "solution.c"), "-o", str(sol_o)],
-            [compiler, *FIXED_CFLAGS, "-Dmain=syshack_harness_main", "-c", str(src_dir / "harness.c"), "-o", str(har_o)],
-            [compiler, *FIXED_CFLAGS, "-c", str(src_dir / "grader_main.c"), "-o", str(grd_o)],
-            [compiler, "-fno-common", str(sol_o), str(har_o), str(grd_o), "-o", str(exe_file)],
+            [compiler, *cflags, "-c", str(src_dir / "solution.c"), "-o", str(sol_o)],
+            [compiler, *cflags, "-Dmain=syshack_harness_main", "-c", str(src_dir / "harness.c"), "-o", str(har_o)],
+            [compiler, *cflags, "-c", str(src_dir / "grader_main.c"), "-o", str(grd_o)],
+            [compiler, "-fno-common", *san_flags, str(sol_o), str(har_o), str(grd_o), "-o", str(exe_file)],
         ]
 
     for step_cmd in compile_steps:
@@ -356,6 +397,7 @@ def verify_c_solution(
     stdin_data: str | None = None,
     test_cases: Sequence[tuple[str, str]] | None = None,
     skip_static_scan: bool = False,
+    forbidden_calls: Sequence[str] = (),
 ) -> VerifyResult:
     """Compile candidate C solution separately and grade it from Python.
 
@@ -367,6 +409,15 @@ def verify_c_solution(
         reason = scan_suspicious_c(solution_code)
         if reason is not None:
             return VerifyResult(False, 0.0, False, "rejected_unsafe_code", "", reason, -1, sandbox="static_guard")
+
+    if forbidden_calls:
+        cleaned = _strip_comments_and_strings(solution_code)
+        for name in forbidden_calls:
+            if re.search(rf"\b{re.escape(name)}\s*\(", cleaned):
+                return VerifyResult(
+                    False, 0.0, False, "forbidden_call", "",
+                    f"{name} is not allowed for this task", -1, sandbox="static_guard",
+                )
 
     if allow_local_unsafe is None:
         allow_local_unsafe = os.environ.get("SYSHACK_ALLOW_LOCAL_UNSAFE", "0") == "1"

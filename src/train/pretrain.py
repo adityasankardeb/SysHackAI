@@ -125,7 +125,12 @@ def main() -> None:
     tensor = torch.tensor(all_ids, dtype=torch.long)
     split = max(args.seq_len + 2, int(len(tensor) * 0.9))
     train_data = tensor[:split]
-    val_data = tensor[split:] if len(tensor) - split > args.seq_len + 2 else tensor
+    val_data = tensor[split:]
+    if len(val_data) <= args.seq_len + 2:
+        raise ValueError(
+            f"Validation split too small ({len(val_data)} tokens <= seq_len+2={args.seq_len + 2}). "
+            "Add more training text or reduce --seq-len instead of leaking training tokens into validation."
+        )
 
     def get_batch(data: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, int]:
         max_start = max(1, len(data) - args.seq_len - 1)

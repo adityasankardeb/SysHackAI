@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.agent.rag import BM25Index
 from src.rl.verifiers import verify_c_solution
 
 _CODE_BLOCK_RE = re.compile(r"```(?:c|C)?\s*\n([\s\S]*?)```")
@@ -82,6 +83,7 @@ def evaluate_holdout(
             t["harness"],
             expected_stdout=t.get("expected_stdout"),
             allow_local_unsafe=allow_local_unsafe,
+            forbidden_calls=t.get("forbidden_calls", ()),
         )
         if res.passed:
             passed += 1
@@ -117,6 +119,7 @@ def main() -> None:
     parser.add_argument("--submissions", help="JSONL with {'task_id': ..., 'code': ...}")
     parser.add_argument("--oracle", action="store_true")
     parser.add_argument("--allow-local-unsafe", action="store_true")
+    parser.add_argument("--use-rag", action="store_true", help="Prepend top-3 BM25 reference notes from data/seed before each prompt")
     parser.add_argument("--output", default=str(ROOT / ".cache" / "eval_latest.json"))
     parser.add_argument("--compare", help="Optional baseline JSON report to compute Before vs After delta")
     args = parser.parse_args()
@@ -133,10 +136,16 @@ def main() -> None:
                 row = json.loads(line)
                 code_by_id[row["task_id"]] = extract_c_code(row["code"])
     elif args.base_url and args.model:
+        rag_index = BM25Index.from_directory(ROOT / "data" / "seed") if args.use_rag else None
         code_by_id = {}
         for t in tasks:
+            prompt = t["prompt"]
+            if rag_index is not None:
+                notes = "\n\n".join(chunk.text for _, chunk in rag_index.search(prompt, top_k=3))
+                if notes:
+                    prompt = f"Reference notes:\n{notes}\n\nTask:\n{prompt}"
             print(f"[eval] Querying {args.model} on {t['id']}...", flush=True)
-            code_by_id[t["id"]] = query_model_c(args.base_url, args.model, t["prompt"])
+            code_by_id[t["id"]] = query_model_c(args.base_url, args.model, prompt)
     else:
         raise SystemExit("Pass --oracle, --submissions <jsonl>, or --base-url + --model")
 

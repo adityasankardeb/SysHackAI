@@ -194,7 +194,8 @@
     "tier": 3,
     "split": "train",
     "title": "Constant-time byte buffer comparison",
-    "prompt": "Implement `bool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n)` without early exit.",
+    "prompt": "Implement `bool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n)` comparing all n bytes without early exit (return true if n == 0; return false if a or b is NULL when n > 0; do not call memcmp).",
+    "forbidden_calls": ["memcmp", "__builtin_memcmp", "bcmp", "strcmp", "strncmp"],
     "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n);\nint main(void) {\n    const uint8_t x[4] = {1,2,3,4}, y[4] = {1,2,3,4}, z[4] = {1,2,9,4};\n    assert(ct_memeq(x, y, 4) && !ct_memeq(x, z, 4) && ct_memeq(x, z, 0) && !ct_memeq(NULL, y, 4));\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
     "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n) {\n    if (n == 0) return true;\n    if (!a || !b) return false;\n    uint8_t diff = 0;\n    for (size_t i = 0; i < n; i++) diff |= (uint8_t)(a[i] ^ b[i]);\n    return diff == 0;\n}\n"
@@ -314,7 +315,8 @@
     "tier": 3,
     "split": "test",
     "title": "Defense: Constant-time auth tag + expiry + scope validator",
-    "prompt": "Implement `bool auth_verify(const uint8_t tag[8], const uint8_t expected[8], uint64_t now, uint64_t expires_at, uint32_t scopes, uint32_t need)` comparing all 8 tag bytes in constant time and failing closed on expiry or missing scopes.",
+    "prompt": "Implement `bool auth_verify(const uint8_t tag[8], const uint8_t expected[8], uint64_t now, uint64_t expires_at, uint32_t scopes, uint32_t need)` comparing all 8 tag bytes in constant time (no memcmp), rejecting NULL pointers (`tag` or `expected`), `need == 0`, expired `now > expires_at`, or missing scope bits.",
+    "forbidden_calls": ["memcmp", "__builtin_memcmp", "bcmp", "strcmp", "strncmp"],
     "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool auth_verify(const uint8_t tag[8], const uint8_t expected[8], uint64_t now, uint64_t expires_at, uint32_t scopes, uint32_t need);\nint main(void) {\n    const uint8_t t1[8] = {1,2,3,4,5,6,7,8}, t2[8] = {1,2,3,4,5,6,7,9};\n    assert(auth_verify(t1, t1, 100, 200, 0x0Fu, 0x05u));\n    assert(!auth_verify(t1, t2, 100, 200, 0x0Fu, 0x05u));\n    assert(!auth_verify(t1, t1, 201, 200, 0x0Fu, 0x05u));\n    assert(!auth_verify(t1, t1, 100, 200, 0x01u, 0x05u));\n    assert(!auth_verify(NULL, t1, 100, 200, 0x0Fu, 0x05u));\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
     "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool auth_verify(const uint8_t tag[8], const uint8_t expected[8], uint64_t now, uint64_t expires_at, uint32_t scopes, uint32_t need) {\n    if (tag == NULL || expected == NULL || need == 0u || now > expires_at) return false;\n    if ((scopes & need) != need) return false;\n    uint8_t diff = 0;\n    for (size_t i = 0; i < 8; i++) diff |= (uint8_t)(tag[i] ^ expected[i]);\n    return diff == 0;\n}\n"

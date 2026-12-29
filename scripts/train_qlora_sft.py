@@ -1,21 +1,21 @@
-"""QLoRA 4-bit SFT script tuned for RTX 4050 Laptop GPU (6 GiB VRAM).
-
-Follows Dettmers et al. (arXiv:2305.14314) & Hu et al. (arXiv:2106.09685):
-- 4-bit NF4 base weights + double quantization + bf16 compute
-- Rank-16 LoRA on attention & MLP projections
-- Gradient checkpointing + paged_adamw_8bit optimizer
-"""
+"""QLoRA 4-bit SFT script tuned for RTX 4050 Laptop GPU (6 GiB VRAM)."""
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
+SYSTEM = (
+    "You are a C11 systems engineer. Output ONLY a single ```c ... ``` block "
+    "implementing the requested function(s) with no main(), no printf/puts, "
+    "and zero warnings under -Wall -Wextra -Werror."
+)
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="4-bit QLoRA SFT for systems engineering specialization.")
     parser.add_argument("--model", default="Qwen/Qwen2.5-Coder-1.5B-Instruct")
-    parser.add_argument("--dataset", required=True, help="JSONL with {'text': ...} or {'prompt': ..., 'completion': ...}")
+    parser.add_argument("--dataset", required=True, help="JSONL with {'prompt': ..., 'completion': ...}")
     parser.add_argument("--output", default=".cache/lora_out")
     parser.add_argument("--max-seq-len", type=int, default=1024)
     parser.add_argument("--epochs", type=int, default=2)
@@ -38,7 +38,7 @@ def main() -> None:
         )
     except ImportError as exc:
         raise SystemExit(
-            "Install QLoRA deps inside E:\\SysHackAI\\.venv first:\n"
+            "Install QLoRA deps inside your venv first:\n"
             "  pip install transformers peft bitsandbytes datasets accelerate"
         ) from exc
 
@@ -73,20 +73,30 @@ def main() -> None:
     ds = load_dataset("json", data_files=args.dataset, split="train")
 
     def format_and_tok(row: dict) -> dict:
-        if "text" in row:
-            text = row["text"]
-        else:
-            text = f"{row['prompt']}\n{row['completion']}"
-        return tokenizer(text, truncation=True, max_length=args.max_seq_len)
+        if "prompt" in row and "completion" in row:
+            messages = [
+                {"role": "system", "content": SYSTEM},
+                {"role": "user", "content": row["prompt"]},
+                {"role": "assistant", "content": row["completion"].strip()},
+            ]
+            text = tokenizer.apply_chat_template(messages, tokenize=False)
+            return tokenizer(text, truncation=True, max_length=args.max_seq_len, add_special_tokens=False)
+        return tokenizer(row["text"], truncation=True, max_length=args.max_seq_len)
 
     tok_ds = ds.map(format_and_tok, remove_columns=ds.column_names)
+    if len(tok_ds) >= 10:
+        split_ds = tok_ds.train_test_split(test_size=0.1, seed=42)
+        train_ds, eval_ds = split_ds["train"], split_ds["test"]
+    else:
+        train_ds, eval_ds = tok_ds, None
+
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     train_args = TrainingArguments(
         output_dir=str(out_dir),
         per_device_train_batch_size=1,
-        gradient_accumulation_steps=8,
+        gradient_accumulation_steps=4,
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
         lr_scheduler_type="cosine",
@@ -94,14 +104,16 @@ def main() -> None:
         bf16=torch.cuda.is_bf16_supported(),
         gradient_checkpointing=True,
         optim="paged_adamw_8bit",
-        logging_steps=10,
+        logging_steps=1,
+        eval_strategy="epoch" if eval_ds is not None else "no",
         save_strategy="epoch",
         report_to="none",
     )
     trainer = Trainer(
         model=model,
         args=train_args,
-        train_dataset=tok_ds,
+        train_dataset=train_ds,
+        eval_dataset=eval_ds,
         data_collator=DataCollatorForLanguageModeling(tokenizer, mlm=False),
     )
     trainer.train()
