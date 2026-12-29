@@ -813,8 +813,16 @@ function renderCoderTracker(ct) {
   if (tuned) {
     const d = ct.delta_pct;
     const dStr = d == null ? "" : ` (${d >= 0 ? "+" : ""}${d}%)`;
-    $("ctAfterVal").textContent = `${tuned.passed}/${tuned.total} (${tuned.pass_rate_pct}%)${dStr}`;
-    $("ctAfterHint").textContent = ct.drone_eval ? `Drone SITL: ${ct.drone_eval.passed}/${ct.drone_eval.total}` : "Held-out C11 test tasks";
+    const ts = tuned.trials_summary;
+    const fm = tuned.feedback_metrics;
+    $("ctAfterVal").textContent = ts
+      ? `${ts.final_mean_pct}% ± ${ts.final_stdev_pct}%`
+      : `${tuned.passed}/${tuned.total} (${tuned.pass_rate_pct}%)${dStr}`;
+    if (fm && fm.agent_retries > 0) {
+      $("ctAfterHint").textContent = `Try 1: ${fm.attempt_1_pct}% -> Final: ${fm.final_pct}% (+${fm.fixed_by_feedback} fixed by feedback)`;
+    } else {
+      $("ctAfterHint").textContent = ct.drone_eval ? `Drone SITL: ${ct.drone_eval.passed}/${ct.drone_eval.total}` : "Held-out C11 test tasks";
+    }
   } else {
     $("ctAfterVal").textContent = ct.drone_eval ? `Drone ${ct.drone_eval.passed}/${ct.drone_eval.total}` : "—";
     $("ctAfterHint").textContent = "Waiting for post-training eval";

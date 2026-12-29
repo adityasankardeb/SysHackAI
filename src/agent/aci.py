@@ -76,28 +76,63 @@ class SystemsACI:
         half = limit // 2
         return f"{text[:half]}\n...[truncated {len(text) - limit} chars]...\n{text[-half:]}"
 
+    def _pack_workspace_b64(self) -> str:
+        import base64, io, tarfile
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for p in sorted(self.workspace.rglob("*")):
+                if p.is_file() and not p.is_symlink() and p.stat().st_size <= 2_000_000:
+                    tf.add(p, arcname=p.relative_to(self.workspace).as_posix())
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
     def _run_in_container(self, runtime: str, shell_cmd: str, stdin_data: str = "", timeout_s: float = 10.0) -> subprocess.CompletedProcess[str]:
         import math, uuid
         uid_arg = f"{os.getuid()}:{os.getgid()}" if (hasattr(os, "getuid") and os.getuid() != 0) else "65534:65534"
         cname = f"syshack_aci_{uuid.uuid4().hex[:12]}"
         sec_limit = max(1, int(math.ceil(timeout_s)))
-        cmd = [
-            runtime, "run", "--rm", "-i",
-            "--name", cname,
-            "--network=none",
-            "--read-only",
-            "--tmpfs", "/tmp:rw,noexec,size=16m,mode=1777",
-            "--cap-drop=ALL",
-            "--security-opt=no-new-privileges",
-            "--pids-limit=64",
-            "--memory=256m",
-            "--cpus=1.0",
-            f"--user={uid_arg}",
-            "-v", f"{self.workspace}:/work:rw",
-            "-w", "/work",
-            DEFAULT_CONTAINER_IMAGE,
-            "sh", "-c", f"timeout -s KILL {sec_limit}s sh -c {shlex.quote(shell_cmd)}",
-        ]
+        if os.name == "nt":
+            # Stage workspace via base64 tar env on Windows to avoid Docker /host_mnt/e stale file handle
+            ws_b64 = self._pack_workspace_b64()
+            wrapped = (
+                f"mkdir -p /tmp/work && cd /tmp/work && "
+                f"printf '%s' \"$SYSHACK_WS_B64\" | base64 -d | tar -xzf - && "
+                f"timeout -s KILL {sec_limit}s sh -c {shlex.quote(shell_cmd)}"
+            )
+            cmd = [
+                runtime, "run", "--rm", "-i",
+                "--name", cname,
+                "--network=none",
+                "--read-only",
+                "--tmpfs", "/tmp:rw,exec,size=64m,mode=1777",
+                "--cap-drop=ALL",
+                "--security-opt=no-new-privileges",
+                "--pids-limit=64",
+                "--memory=256m",
+                "--cpus=1.0",
+                f"--user={uid_arg}",
+                "-e", f"SYSHACK_WS_B64={ws_b64}",
+                "-w", "/tmp",
+                DEFAULT_CONTAINER_IMAGE,
+                "sh", "-c", wrapped,
+            ]
+        else:
+            cmd = [
+                runtime, "run", "--rm", "-i",
+                "--name", cname,
+                "--network=none",
+                "--read-only",
+                "--tmpfs", "/tmp:rw,noexec,size=16m,mode=1777",
+                "--cap-drop=ALL",
+                "--security-opt=no-new-privileges",
+                "--pids-limit=64",
+                "--memory=256m",
+                "--cpus=1.0",
+                f"--user={uid_arg}",
+                "-v", f"{self.workspace}:/work:rw",
+                "-w", "/work",
+                DEFAULT_CONTAINER_IMAGE,
+                "sh", "-c", f"timeout -s KILL {sec_limit}s sh -c {shlex.quote(shell_cmd)}",
+            ]
         try:
             return subprocess.run(cmd, input=stdin_data, capture_output=True, text=True, timeout=timeout_s + 5.0)
         except subprocess.TimeoutExpired:
@@ -134,7 +169,17 @@ class SystemsACI:
                 if runtime is not None:
                     cflags = " ".join((*FIXED_CFLAGS, *SAN_FLAGS))
                     srcs = " ".join(shlex.quote(s) for s in sources)
-                    res = self._run_in_container(runtime, f"gcc {cflags} {srcs} -o {shlex.quote(out_rel)}", timeout_s=15.0)
+                    if os.name == "nt":
+                        cmd_c = f"gcc {cflags} {srcs} -o {shlex.quote(out_rel)} && printf '__BIN_B64__\\n' && base64 {shlex.quote(out_rel)}"
+                        res = self._run_in_container(runtime, cmd_c, timeout_s=15.0)
+                        if res.returncode == 0 and "__BIN_B64__" in res.stdout:
+                            import base64
+                            b64_part = res.stdout.split("__BIN_B64__", 1)[1].strip()
+                            out_p = self._safe_path(out_rel)
+                            out_p.parent.mkdir(parents=True, exist_ok=True)
+                            out_p.write_bytes(base64.b64decode(b64_part))
+                    else:
+                        res = self._run_in_container(runtime, f"gcc {cflags} {srcs} -o {shlex.quote(out_rel)}", timeout_s=15.0)
                 elif self.allow_local_unsafe:
                     compiler = find_c_compiler()
                     if compiler is None:
@@ -165,7 +210,7 @@ class SystemsACI:
                     quoted_args = " ".join(shlex.quote(a) for a in cmd_args)
                     res = self._run_in_container(
                         runtime,
-                        f"ASAN_OPTIONS=detect_leaks=0 {shlex.quote('./' + bin_rel)} {quoted_args}",
+                        f"chmod +x {shlex.quote(bin_rel)} && ASAN_OPTIONS=detect_leaks=0 {shlex.quote('./' + bin_rel)} {quoted_args}",
                         stdin_data=stdin_data,
                         timeout_s=timeout_s * 3.0,
                     )

@@ -38,7 +38,7 @@ jobs:
           python -m unittest discover -s tests -p "test_core.py" -v
           python -m unittest discover -s tests -p "test_drone.py" -v
 
-      - name: Verify all 32 coding benchmark oracles (16 train + 16 held-out test)
+      - name: Verify all 116 coding benchmark oracles (16 train + 100 held-out test)
         run: python benchmarks/run_bench.py --oracle --split all --allow-local-unsafe
 
       - name: Verify official C11 Capstone Project oracle

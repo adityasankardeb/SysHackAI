@@ -432,13 +432,13 @@ class TestStudentDesk(unittest.TestCase):
         self.assertTrue(mcq_train and mcq_test and mcq_train.isdisjoint(mcq_test))
         self.assertEqual(len(mcq_train) + len(mcq_test), len(exams["mcq"]))
         tasks = json.loads((ROOT / "benchmarks" / "tasks.json").read_text(encoding="utf-8"))
-        self.assertGreaterEqual(len(tasks), 32)
+        self.assertGreaterEqual(len(tasks), 116)
         task_train = {t["id"] for t in tasks if t.get("split") == "train"}
         task_test = {t["id"] for t in tasks if t.get("split") == "test"}
         self.assertEqual(len(task_train), 16)
-        self.assertEqual(len(task_test), 16)
+        self.assertGreaterEqual(len(task_test), 100)
         self.assertTrue(task_train.isdisjoint(task_test))
-        self.assertEqual(sum(1 for t in tasks if t["id"].startswith("def_")), 8)
+        self.assertGreaterEqual(sum(1 for t in tasks if t["id"].startswith("def_")), 8)
 
     def test_rest_em_never_leaks_holdout_test_tasks(self) -> None:
         if find_c_compiler() is None:
@@ -537,6 +537,86 @@ class TestStudentDesk(unittest.TestCase):
                 c_norm = norm(ch)
                 if len(c_norm) >= 40:
                     self.assertNotIn(c_norm, corpus_norm, msg=f"Exam choice leaked into Tier 0 seed: {q['id']}")
+
+    def test_failure_clustering_and_benchmark_integrity(self) -> None:
+        from scripts.eval_coder_loop import (
+            FAILURE_CLUSTERS,
+            build_targeted_feedback,
+            classify_failure,
+            verify_benchmark_integrity,
+        )
+        from src.rl.verifiers import VerifyResult
+
+        self.assertEqual(classify_failure("run_timeout", "Container timed out"), "timeout")
+        self.assertEqual(classify_failure("compile_error", "conflicting types for 'foo'"), "wrong_signature")
+        self.assertEqual(classify_failure("rejected_unsafe_code", "forbidden symbol redefinition: main() {"), "wrong_signature")
+        self.assertEqual(classify_failure("compile_error", "/work/solution.c:3:1: error: unknown type name 'bool'"), "syntax_error")
+        self.assertEqual(classify_failure("test_failed", "/work/solution.c:7:49: runtime error: signed integer overflow"), "memory_error")
+        self.assertEqual(classify_failure("test_failed", "ERROR: AddressSanitizer: stack-buffer-overflow"), "memory_error")
+        self.assertEqual(classify_failure("test_failed", "Assertion `!align_up_u64(UINT64_MAX, 16, &r)' failed."), "edge_case")
+        self.assertEqual(classify_failure("test_failed", "Assertion `crc16_ccitt(msg, 9) == 0x29B1u' failed."), "algorithmic_error")
+
+        res = VerifyResult(False, 0.1, True, "test_failed", "", "/work/solution.c:2:9: runtime error: signed integer overflow", 1, "none")
+        cl, msg = build_targeted_feedback("int32_t f(int32_t a) {\n  return a + 1;\n}\n", res, "Clamp safely")
+        self.assertEqual(cl, "memory_error")
+        self.assertIn("DIAGNOSIS [memory_error]", msg)
+        self.assertIn("-->  2 |   return a + 1;", msg)
+
+        integrity = verify_benchmark_integrity(ROOT)
+        self.assertTrue(integrity["ok"], msg=f"Benchmark integrity issues: {integrity['issues']}")
+        self.assertGreaterEqual(integrity["test_count"], 100)
+        self.assertEqual(len(FAILURE_CLUSTERS), 6)
+
+    def test_eval_loop_retry_and_feedback_tracking(self) -> None:
+        if find_c_compiler() is None:
+            self.skipTest("No C compiler installed")
+        import json
+        from unittest.mock import patch
+        from scripts.eval_coder_loop import run_single_trial
+
+        tasks = json.loads((ROOT / "benchmarks" / "tasks.json").read_text(encoding="utf-8"))
+        # Use 2 simple test tasks: 1 passes on attempt 1, 1 fails attempt 1 with compile_error then fixes via feedback
+        t_pass1 = next(t for t in tasks if t["id"] == "t0_write_be32")
+        t_retry = next(t for t in tasks if t["id"] == "t0_safe_add_i64")
+        seen_prompts: list[list[dict[str, str]]] = []
+
+        def fake_chat(base_url, model, messages, temperature=0.0, seed=None):
+            seen_prompts.append(messages)
+            last_user = messages[-1]["content"]
+            if "write_be32" in last_user and "DIAGNOSIS" not in last_user:
+                return t_pass1["oracle"]
+            if "DIAGNOSIS" not in last_user:
+                # Broken attempt 1: misses <stdint.h> and <stdbool.h>
+                return "bool safe_add_i64(int64_t a, int64_t b, int64_t *out) { return false; }"
+            # Attempt 2 must receive line-numbered targeted feedback before succeeding
+            self.assertIn("DIAGNOSIS [syntax_error]", last_user)
+            self.assertIn("solution.c", last_user)
+            return t_retry["oracle"]
+
+        with patch("scripts.eval_coder_loop.query_model_chat", side_effect=fake_chat):
+            rep = run_single_trial(
+                [t_pass1, t_retry],
+                base_url="http://localhost:11434/v1",
+                model="mock-model",
+                agent_retries=2,
+                allow_local_unsafe=True,
+            )
+        self.assertEqual(rep["passed"], 2)
+        fm = rep["feedback_metrics"]
+        self.assertEqual(fm["attempt_1_passed"], 1)
+        self.assertEqual(fm["final_passed"], 2)
+        self.assertEqual(fm["fixed_by_feedback"], 1)
+        self.assertEqual(fm["regressed_after_retry"], 0)
+        self.assertEqual(fm["stage_regressions"], 0)
+        self.assertEqual(fm["attempts_histogram"], {"1": 1, "2": 1})
+        self.assertEqual(fm["recovery_by_cluster"]["syntax_error"], {"total_failed_first": 1, "fixed": 1})
+        by_id = {r["task_id"]: r for r in rep["results"]}
+        self.assertEqual(by_id["t0_write_be32"]["attempts_used"], 1)
+        self.assertFalse(by_id["t0_write_be32"]["feedback_helped"])
+        self.assertEqual(by_id["t0_safe_add_i64"]["attempts_used"], 2)
+        self.assertFalse(by_id["t0_safe_add_i64"]["passed_attempt_1"])
+        self.assertTrue(by_id["t0_safe_add_i64"]["feedback_helped"])
+        self.assertFalse(by_id["t0_safe_add_i64"]["regressed_after_retry"])
 
 
 if __name__ == "__main__":
