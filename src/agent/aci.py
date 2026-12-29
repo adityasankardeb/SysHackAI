@@ -75,9 +75,13 @@ class SystemsACI:
         return f"{text[:half]}\n...[truncated {len(text) - limit} chars]...\n{text[-half:]}"
 
     def _run_in_container(self, runtime: str, shell_cmd: str, stdin_data: str = "", timeout_s: float = 10.0) -> subprocess.CompletedProcess[str]:
+        import math, uuid
         uid_arg = f"{os.getuid()}:{os.getgid()}" if (hasattr(os, "getuid") and os.getuid() != 0) else "65534:65534"
+        cname = f"syshack_aci_{uuid.uuid4().hex[:12]}"
+        sec_limit = max(1, int(math.ceil(timeout_s)))
         cmd = [
             runtime, "run", "--rm", "-i",
+            "--name", cname,
             "--network=none",
             "--read-only",
             "--tmpfs", "/tmp:rw,noexec,size=16m,mode=1777",
@@ -90,9 +94,16 @@ class SystemsACI:
             "-v", f"{self.workspace}:/work:rw",
             "-w", "/work",
             DEFAULT_CONTAINER_IMAGE,
-            "sh", "-c", shell_cmd,
+            "sh", "-c", f"timeout -s KILL {sec_limit}s sh -c {json.dumps(shell_cmd)}",
         ]
-        return subprocess.run(cmd, input=stdin_data, capture_output=True, text=True, timeout=timeout_s)
+        try:
+            return subprocess.run(cmd, input=stdin_data, capture_output=True, text=True, timeout=timeout_s + 5.0)
+        except subprocess.TimeoutExpired:
+            try:
+                subprocess.run([runtime, "rm", "-f", cname], capture_output=True, text=True, timeout=5.0)
+            except Exception:
+                pass
+            raise
 
     def execute(self, tool_name: str, args: dict[str, Any]) -> ToolResult:
         try:

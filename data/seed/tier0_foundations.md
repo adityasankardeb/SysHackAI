@@ -10,11 +10,12 @@ Signed integer overflow is **undefined behavior (UB)** in C: the compiler may op
 #include <stdint.h>
 #include <stdbool.h>
 
-bool safe_mul_size(size_t a, size_t b, size_t *out) {
-    if (a != 0 && b > SIZE_MAX / a) {
+bool checked_mul_bytes(size_t count, size_t elem_size, size_t *out) {
+    if (out == NULL) return false;
+    if (elem_size != 0 && count > SIZE_MAX / elem_size) {
         return false; // would overflow
     }
-    *out = a * b;
+    *out = count * elem_size;
     return true;
 }
 ```

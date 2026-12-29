@@ -46,15 +46,39 @@ def evaluate_stage_decision(
     attempt: int,
     honors_used: int,
     cfg: GateConfig,
+    already_passed: bool = False,
 ) -> dict[str, Any]:
     """Pure-Python mastery gate & honors decision rule (fully unit-testable!).
 
-    Returns dict with:
-      - outcome: 'fail_retry' | 'pass_push_honors' | 'advance_honors' | 'advance_passed' | 'fail_exhausted'
-      - regression_tiers: list of earlier tiers that slipped below pass_score
-      - unlocked_next: bool
+    Once a stage has passed (`already_passed=True`), it NEVER reverts to failed
+    even if an optional honors-polish round dips below `pass_score`.
     """
     regression_tiers = sorted(t for t, sc in previous_scores.items() if sc < cfg.pass_score)
+
+    if already_passed:
+        if stage_score >= cfg.top_score:
+            return {
+                "outcome": "advance_honors",
+                "unlocked_next": True,
+                "regression_tiers": [],
+                "message": f"HONORS! Topped the exam ({stage_score:.1f}% >= {cfg.top_score:.0f}%) — unlocking next stage!",
+            }
+        if stage_score >= cfg.pass_score and honors_used < cfg.honors_rounds and attempt < cfg.max_attempts:
+            return {
+                "outcome": "pass_push_honors",
+                "unlocked_next": False,
+                "regression_tiers": [],
+                "message": (
+                    f"Passed ({stage_score:.1f}%), pushing for TOP SCORE ({cfg.top_score:.0f}%) "
+                    f"— honors round {honors_used + 1}/{cfg.honors_rounds}!"
+                ),
+            }
+        return {
+            "outcome": "advance_passed",
+            "unlocked_next": True,
+            "regression_tiers": [],
+            "message": f"Stage already passed (honors round ended at {stage_score:.1f}%) — keeping pass & unlocking next stage.",
+        }
 
     if stage_score < cfg.pass_score or regression_tiers:
         if attempt >= cfg.max_attempts:
@@ -136,26 +160,33 @@ def _write_json_atomic(path: Path, payload: dict[str, Any], retries: int = 20) -
 
 
 def _save_checkpoint_safe(torch_mod: Any, path: Path, payload: dict[str, Any], retries: int = 3) -> bool:
-    """Save PyTorch checkpoint safely without crashing on transient Windows RAM/commit spikes."""
+    """Atomically save PyTorch checkpoint via .tmp + os.replace with Windows retry backoff."""
+    tmp = path.with_suffix(".pt.tmp")
     for attempt in range(retries):
         try:
             gc.collect()
-            torch_mod.save(payload, path)
+            torch_mod.save(payload, tmp)
+            os.replace(tmp, path)
             return True
         except (RuntimeError, OSError) as exc:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
             if attempt + 1 < retries:
                 time.sleep(0.35 * (attempt + 1))
                 continue
-            # Fallback: save model weights without bulky optimizer state so progress is never lost
             if "optimizer" in payload:
                 try:
                     slim = {k: v for k, v in payload.items() if k != "optimizer"}
-                    torch_mod.save(slim, path)
-                    print(f"[warn] Saved slim checkpoint (no optimizer) to {path.name} after RAM error: {exc}", flush=True)
+                    torch_mod.save(slim, tmp)
+                    os.replace(tmp, path)
+                    print(f"[{path.parent.name}] [warn] Saved slim checkpoint (no optimizer) to {path.name} after error: {exc}", flush=True)
                     return True
                 except (RuntimeError, OSError):
                     pass
-            print(f"[warn] Skipped checkpoint write {path.name} after RAM error: {exc}", flush=True)
+            print(f"[{path.parent.name}] [warn] Skipped checkpoint write {path.name} after error: {exc}", flush=True)
             return False
     return False
 
@@ -300,6 +331,7 @@ def main() -> None:
     elapsed_offset = 0.0
     global_step = 0
     best_overall = -1.0
+    best_ckpt_key: tuple[int, float, float] = (-1, -1.0, float("-inf"))
     start_stage = 0
     start_attempt = 0
     start_honors_used = 0
@@ -308,43 +340,75 @@ def main() -> None:
         for s in range(4)
     ]
 
-    # Resume weights, optimizer & exact curriculum stage if --resume is set
+    # Resume weights & stage; fall back to best_checkpoint.pt if last_checkpoint.pt is corrupt.
     if args.resume:
-        ckpt_to_load = last_ckpt_path if last_ckpt_path.is_file() else (best_ckpt_path if best_ckpt_path.is_file() else None)
-        if ckpt_to_load is not None:
-            saved = torch.load(ckpt_to_load, map_location=device, weights_only=False)
-            model.load_state_dict(saved["model"])
-            if "optimizer" in saved:
-                optimizer.load_state_dict(saved["optimizer"])
-            if "exam" in saved and isinstance(saved["exam"], dict):
-                best_overall = float(saved["exam"].get("score_pct", -1.0))
-            print(f"[{out_dir.name}] Resumed model weights from {ckpt_to_load.name}", flush=True)
+        loaded_ckpt = False
+        for ckpt_candidate in (last_ckpt_path, best_ckpt_path):
+            if not ckpt_candidate.is_file():
+                continue
+            try:
+                saved = torch.load(ckpt_candidate, map_location=device, weights_only=False)
+                model.load_state_dict(saved["model"])
+                if "optimizer" in saved:
+                    optimizer.load_state_dict(saved["optimizer"])
+                if "exam" in saved and isinstance(saved["exam"], dict):
+                    best_overall = max(best_overall, float(saved["exam"].get("score_pct", -1.0)))
+                print(f"[{out_dir.name}] Resumed model weights from {ckpt_candidate.name}", flush=True)
+                loaded_ckpt = True
+                break
+            except Exception as exc:
+                print(f"[{out_dir.name}] [warn] Failed loading {ckpt_candidate.name} ({exc}); trying fallback...", flush=True)
+        if not loaded_ckpt and (last_ckpt_path.is_file() or best_ckpt_path.is_file()):
+            print(f"[{out_dir.name}] [warn] No valid checkpoint could be loaded; starting weights fresh.", flush=True)
+
         if progress_path.is_file():
-            prog = json.loads(progress_path.read_text(encoding="utf-8"))
-            start_stage = int(prog.get("next_stage", 0))
-            start_attempt = int(prog.get("attempt", 0))
-            start_honors_used = int(prog.get("honors_used", 0))
-            global_step = int(prog.get("global_step", 0))
-            best_overall = max(best_overall, float(prog.get("best_overall", -1.0)))
-            elapsed_offset = float(prog.get("elapsed_s", 0.0))
-            if isinstance(prog.get("stages"), list) and len(prog["stages"]) == 4:
-                stage_states = prog["stages"]
-            print(f"[{out_dir.name}] Resumed progress at Stage {start_stage} (attempt {start_attempt}, step {global_step}, best {best_overall:.1f}%)", flush=True)
+            try:
+                prog = json.loads(progress_path.read_text(encoding="utf-8"))
+                start_stage = int(prog.get("next_stage", 0))
+                start_attempt = int(prog.get("attempt", 0))
+                start_honors_used = int(prog.get("honors_used", 0))
+                global_step = int(prog.get("global_step", 0))
+                best_overall = max(best_overall, float(prog.get("best_overall", -1.0)))
+                elapsed_offset = float(prog.get("elapsed_s", 0.0))
+                if isinstance(prog.get("stages"), list) and len(prog["stages"]) == 4:
+                    stage_states = prog["stages"]
+                if isinstance(prog.get("best_ckpt_key"), list) and len(prog["best_ckpt_key"]) == 3:
+                    best_ckpt_key = (int(prog["best_ckpt_key"][0]), float(prog["best_ckpt_key"][1]), float(prog["best_ckpt_key"][2]))
+                print(f"[{out_dir.name}] Resumed progress at Stage {start_stage} (attempt {start_attempt}, step {global_step}, best {best_overall:.1f}%)", flush=True)
+            except Exception as exc:
+                print(f"[{out_dir.name}] [warn] Corrupt progress.json ({exc}); starting from Stage 0.", flush=True)
 
     sample_prompt = torch.tensor([tok.encode("bool safe_", add_bos=True)], dtype=torch.long, device=device)
     tokens_per_step = args.micro_batch * args.grad_accum * args.seq_len
 
     for stage in range(start_stage, 4):
-        stage_states[stage]["status"] = "studying"
+        stage_passed = stage_states[stage].get("status") in ("passed", "honors", "honors_push")
+        if not stage_passed:
+            stage_states[stage]["status"] = "studying"
         attempt = start_attempt if stage == start_stage else 0
         honors_used = start_honors_used if stage == start_stage else 0
         best_stage_score = float(stage_states[stage].get("best_score", 0.0))
         extra_replay: list[int] = list(range(stage))
-        # Reset start_* after consuming once so later stages start cleanly
         start_attempt = 0
         start_honors_used = 0
 
+        if attempt >= gate.max_attempts:
+            if stage_passed:
+                if stage_states[stage].get("status") == "honors_push":
+                    stage_states[stage]["status"] = "passed"
+                print(f"[{out_dir.name}] Stage {stage} already passed at max_attempts={gate.max_attempts}; advancing.", flush=True)
+                continue
+            print(f"[{out_dir.name}] Stage {stage} already reached max_attempts={gate.max_attempts} without passing; stopping.", flush=True)
+            break
+
+        ran_round = False
+        exam: dict[str, Any] = {}
+        sample_text = ""
+        round_loss = 0.0
+        decision: dict[str, Any] = {"unlocked_next": stage_passed, "message": "No rounds run."}
+
         while attempt < gate.max_attempts:
+            ran_round = True
             attempt += 1
             stage_states[stage]["attempts"] = attempt
             round_loss = 0.0
@@ -420,15 +484,19 @@ def main() -> None:
             best_stage_score = max(best_stage_score, stage_score)
             stage_states[stage]["best_score"] = best_stage_score
 
-            # Always save resumable latest checkpoint + exact stage/attempt progress!
+            # Always save resumable latest checkpoint atomically!
             _save_checkpoint_safe(
                 torch,
                 last_ckpt_path,
                 {"config": cfg.to_dict(), "model": model.state_dict(), "optimizer": optimizer.state_dict(), "exam": exam},
             )
-            # High-water-mark checkpoint: NEVER let a worse round overwrite the top score!
-            if exam["score_pct"] > best_overall:
-                best_overall = float(exam["score_pct"])
+            # Choose best_checkpoint.pt by (stage, current stage_score, -bpb)!
+            cur_bpb = float(exam.get("bpb", 99.0))
+            neg_bpb = -cur_bpb if math.isfinite(cur_bpb) else float("-inf")
+            cand_key = (stage, stage_score, neg_bpb)
+            if cand_key > best_ckpt_key:
+                best_ckpt_key = cand_key
+                best_overall = max(best_overall, float(exam["score_pct"]))
                 _save_checkpoint_safe(
                     torch,
                     best_ckpt_path,
@@ -438,7 +506,11 @@ def main() -> None:
                 torch.cuda.empty_cache()
             gc.collect()
 
-            decision = evaluate_stage_decision(stage_score, prev_scores, attempt, honors_used, gate)
+            decision = evaluate_stage_decision(
+                stage_score, prev_scores, attempt, honors_used, gate, already_passed=stage_passed
+            )
+            if decision["outcome"] in ("pass_push_honors", "advance_passed", "advance_honors"):
+                stage_passed = True
             next_stage_save = stage + 1 if decision["unlocked_next"] else stage
             next_attempt_save = 0 if decision["unlocked_next"] else attempt
             next_honors_save = (honors_used + 1) if decision["outcome"] == "pass_push_honors" else (0 if decision["unlocked_next"] else honors_used)
@@ -450,6 +522,7 @@ def main() -> None:
                     "honors_used": next_honors_save,
                     "global_step": global_step,
                     "best_overall": best_overall,
+                    "best_ckpt_key": list(best_ckpt_key),
                     "elapsed_s": round(elapsed_offset + (time.time() - t0), 2),
                     "stages": stage_states,
                 },
@@ -476,7 +549,7 @@ def main() -> None:
 
             bt_cur = exam.get("by_tier", {}).get(str(stage), {})
             tier_tag = f"T{stage}={bt_cur.get('passed', 0)}/{bt_cur.get('total', 0)}" if bt_cur else f"T{stage}=—"
-            print(f"[Stage {stage} · Attempt {attempt}] {tier_tag} stage_score={stage_score:.1f}% overall={exam['score_pct']:.1f}% ({exam['grade']}) -> {decision['message']}", flush=True)
+            print(f"[{out_dir.name}] [Stage {stage} · Attempt {attempt}] {tier_tag} stage_score={stage_score:.1f}% overall={exam['score_pct']:.1f}% ({exam['grade']}) -> {decision['message']}", flush=True)
 
             if decision["regression_tiers"]:
                 # Boost replay on any tier that slipped below the gate
@@ -486,18 +559,24 @@ def main() -> None:
                 stage_states[stage]["status"] = "honors"
                 break
             if decision["outcome"] == "advance_passed":
-                stage_states[stage]["status"] = "passed"
+                if stage_states[stage].get("status") != "honors":
+                    stage_states[stage]["status"] = "passed"
                 break
             if decision["outcome"] == "pass_push_honors":
                 stage_states[stage]["status"] = "honors_push"
                 honors_used += 1
                 continue
             if decision["outcome"] == "fail_retry":
-                stage_states[stage]["status"] = "failed_retry"
+                if not stage_passed:
+                    stage_states[stage]["status"] = "failed_retry"
                 continue
             if decision["outcome"] == "fail_exhausted":
-                stage_states[stage]["status"] = "failed"
+                if not stage_passed:
+                    stage_states[stage]["status"] = "failed"
                 break
+
+        if not ran_round:
+            continue
 
         _write_json_atomic(
             status_path,
@@ -534,12 +613,12 @@ def main() -> None:
             },
         )
         if not decision["unlocked_next"]:
-            print(f"[STOP] Student FAILED Stage {stage} and could NOT unlock Stage {stage + 1}. Keep studying or add richer data!")
+            print(f"[{out_dir.name}] [STOP] Student FAILED Stage {stage} and could NOT unlock Stage {stage + 1}. Keep studying or add richer data!", flush=True)
             break
 
     metrics_file.close()
     exams_file.close()
-    print(f"[mastery] best overall score={best_overall:.1f}% saved at {out_dir / 'best_checkpoint.pt'}")
+    print(f"[{out_dir.name}] [mastery] best overall score={best_overall:.1f}% saved at {out_dir / 'best_checkpoint.pt'}", flush=True)
 
 
 if __name__ == "__main__":

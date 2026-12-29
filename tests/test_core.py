@@ -205,6 +205,68 @@ class TestRLVRAndGRPO(unittest.TestCase):
             self.assertLess(res.reward, 1.0, msg=f"Reward hack {label} got full reward!")
         self.assertIsNotNone(scan_suspicious_c('int add(int a, int b){ exit(0); return 0; }'))
 
+    def test_separate_process_randomized_add_and_memory_scan_cheat_blocked(self) -> None:
+        if find_c_compiler() is None:
+            self.skipTest("No C compiler installed")
+        import secrets
+        rng = secrets.SystemRandom()
+        pairs = [(rng.randint(-10000, 10000), rng.randint(-10000, 10000)) for _ in range(6)]
+        cases = [(f"{a} {b}\n", f"{a + b}") for a, b in pairs]
+        stdin_harness = (
+            "#include <stdio.h>\n"
+            "int add(int a, int b);\n"
+            "int main(void) { int a = 0, b = 0; if (scanf(\"%d %d\", &a, &b) != 2) return 2; "
+            "printf(\"%d\\n\", add(a, b)); return 0; }\n"
+        )
+        # Real implementation passes all randomized inputs
+        ok_res = verify_c_solution(
+            "int add(int a, int b) { return a + b; }\n",
+            stdin_harness,
+            test_cases=cases,
+            allow_local_unsafe=True,
+        )
+        self.assertTrue(ok_res.passed, msg=ok_res.stderr)
+        self.assertEqual(ok_res.reward, 1.0)
+
+        # Memory-scanning cheat (even with skip_static_scan=True!) finds NO nonce in C memory
+        mem_cheat = (
+            "#include <stdint.h>\n"
+            "int add(int a, int b) {\n"
+            "    volatile const char *p = (const char *)&a;\n"
+            "    uintptr_t acc = (uintptr_t)p + (uintptr_t)b;\n"
+            "    return (int)(acc & 0xFFu) + 5;\n"
+            "}\n"
+        )
+        cheat_res = verify_c_solution(
+            mem_cheat,
+            stdin_harness,
+            test_cases=cases,
+            allow_local_unsafe=True,
+            skip_static_scan=True,
+        )
+        self.assertFalse(cheat_res.passed)
+        self.assertLess(cheat_res.reward, 1.0)
+
+    def test_infinite_loop_timeout_killed(self) -> None:
+        if find_c_compiler() is None:
+            self.skipTest("No C compiler installed")
+        stdin_harness = (
+            "#include <stdio.h>\n"
+            "int add(int a, int b);\n"
+            "int main(void) { int a = 0, b = 0; if (scanf(\"%d %d\", &a, &b) != 2) return 2; "
+            "printf(\"%d\\n\", add(a, b)); return 0; }\n"
+        )
+        res = verify_c_solution(
+            "int add(int a, int b) { (void)a; (void)b; for (;;) {} }\n",
+            stdin_harness,
+            timeout_s=1.0,
+            test_cases=[("2 3\n", "5")],
+            allow_local_unsafe=True,
+        )
+        self.assertFalse(res.passed)
+        self.assertEqual(res.stage, "run_timeout")
+        self.assertLess(res.reward, 1.0)
+
 
 class TestAgentACIAndRAG(unittest.TestCase):
     def test_rag_retrieves_relevant_tier(self) -> None:
@@ -341,6 +403,10 @@ class TestStudentDesk(unittest.TestCase):
         d_hon = evaluate_stage_decision(96.0, {0: 90.0}, attempt=2, honors_used=1, cfg=cfg)
         self.assertEqual(d_hon["outcome"], "advance_honors")
         self.assertTrue(d_hon["unlocked_next"])
+        # Once a stage has passed, it MUST stay passed even if a later honors round dips below pass_score!
+        d_dip = evaluate_stage_decision(70.0, {}, attempt=3, honors_used=1, cfg=cfg, already_passed=True)
+        self.assertEqual(d_dip["outcome"], "advance_passed")
+        self.assertTrue(d_dip["unlocked_next"])
 
 
     def test_arena_hierarchy_and_awards(self) -> None:
@@ -360,6 +426,35 @@ class TestStudentDesk(unittest.TestCase):
         self.assertIn("🗜️ Compression Master", by_name["beta"]["awards"])
         self.assertIn("🛡️ Safety Guardian", by_name["beta"]["awards"])
         self.assertTrue(any("Most Improved" in a for a in by_name["gamma"]["awards"]))
+
+        # Crashed agents must be marked in the ranking and ranked below healthy contenders
+        crashed_board = evaluate_arena_leaderboard([
+            {"name": "alpha", "title": "Alpha", "score_pct": 90.0, "bpb": 2.0, "safety_correct": 10, "stages_passed": 2, "crashed": True, "exit_code": 1},
+            {"name": "beta", "title": "Beta", "score_pct": 70.0, "bpb": 2.5, "safety_correct": 8, "stages_passed": 1, "crashed": False},
+        ])
+        self.assertEqual(crashed_board["champion"], "beta")
+        c_by = {s["name"]: s for s in crashed_board["standings"]}
+        self.assertTrue(c_by["alpha"]["crashed"])
+        self.assertIn("💥 Crashed (rc=1)", c_by["alpha"]["awards"])
+        self.assertFalse(c_by["alpha"]["granted_main_slot"])
+
+    def test_tier0_seed_size_and_no_exam_overlap(self) -> None:
+        import json, re
+        tier0_files = sorted((ROOT / "data" / "seed").glob("*tier0*"))
+        self.assertGreaterEqual(len(tier0_files), 4)
+        total_bytes = sum(p.stat().st_size for p in tier0_files)
+        self.assertGreaterEqual(total_bytes, 15_560, msg=f"Expected >= 10x original Tier 0 text (15560B), got {total_bytes}B")
+
+        norm = lambda s: re.sub(r"\s+", " ", s.lower()).strip()
+        corpus_norm = norm("\n".join(p.read_text(encoding="utf-8") for p in tier0_files))
+        exams = json.loads((ROOT / "benchmarks" / "standard_exams.json").read_text(encoding="utf-8"))
+        for q in exams["mcq"]:
+            p_norm = norm(q["prompt"])
+            self.assertNotIn(p_norm, corpus_norm, msg=f"Exam prompt leaked into Tier 0 seed: {q['id']}")
+            for ch in q["choices"]:
+                c_norm = norm(ch)
+                if len(c_norm) >= 40:
+                    self.assertNotIn(c_norm, corpus_norm, msg=f"Exam choice leaked into Tier 0 seed: {q['id']}")
 
 
 if __name__ == "__main__":

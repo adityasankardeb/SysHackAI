@@ -97,10 +97,11 @@ def evaluate_arena_leaderboard(agents: list[dict[str, Any]]) -> dict[str, Any]:
     if not agents:
         return {"standings": [], "champion": None, "updated_at": time.time()}
 
-    # Sort deterministically: highest score -> most stages passed -> highest safety -> lowest BPB
+    # Sort deterministically: non-crashed first -> highest score -> most stages passed -> highest safety -> lowest BPB
     ranked = sorted(
         agents,
         key=lambda a: (
+            bool(a.get("crashed", False)),
             -float(a.get("score_pct", 0.0)),
             -int(a.get("stages_passed", 0)),
             -int(a.get("safety_correct", 0)),
@@ -121,7 +122,10 @@ def evaluate_arena_leaderboard(agents: list[dict[str, Any]]) -> dict[str, Any]:
     standings: list[dict[str, Any]] = []
     for idx, agent in enumerate(ranked, start=1):
         awards: list[str] = []
-        if idx == 1:
+        if bool(agent.get("crashed", False)):
+            rc = agent.get("exit_code", "?")
+            awards.append(f"💥 Crashed (rc={rc})")
+        if idx == 1 and not bool(agent.get("crashed", False)):
             awards.append("👑 Grand Champion")
         if float(agent.get("score_pct", 0.0)) >= 97.0 and (
             int(agent.get("safety_total", 0)) == 0
@@ -157,11 +161,21 @@ def evaluate_arena_leaderboard(agents: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _summarize_agent_dir(profile: AgentProfile, run_dir: Path, running: bool) -> dict[str, Any]:
+def _summarize_agent_dir(profile: AgentProfile, run_dir: Path, running: bool, exit_code: int | None = None) -> dict[str, Any]:
     status = _read_json(run_dir / "status.json") or {}
     exams = _read_jsonl(run_dir / "exams.jsonl")
-    # Always score agents by their PEAK (best_checkpoint.pt) exam performance so a late dip never steals the crown!
-    best_exam = max(exams, key=lambda e: float(e.get("score_pct", 0.0))) if exams else (status.get("latest_exam") or {})
+    # Choose best exam by current stage score, then lowest BPB!
+    best_exam = (
+        max(
+            exams,
+            key=lambda e: (
+                float(e.get("stage_score", e.get("score_pct", 0.0))),
+                -float(e.get("bpb", 99.0)),
+            ),
+        )
+        if exams
+        else (status.get("latest_exam") or {})
+    )
     latest = best_exam if best_exam else {}
     baseline = exams[0] if exams else latest
     mastery = status.get("mastery") or {}
@@ -169,6 +183,8 @@ def _summarize_agent_dir(profile: AgentProfile, run_dir: Path, running: bool) ->
     stages_passed = sum(1 for s in stages if s.get("status") in ("passed", "honors"))
     best_overall = float(mastery.get("best_overall", latest.get("score_pct", 0.0) if latest else 0.0))
     peak_score = max(best_overall, float(latest.get("score_pct", 0.0)) if latest else 0.0)
+    crashed = (not running) and (exit_code is not None) and (exit_code != 0)
+    agent_status = "running" if running else ("crashed" if crashed else ("done" if status.get("state") == "done" else "finished"))
 
     return {
         "name": profile.name,
@@ -178,7 +194,9 @@ def _summarize_agent_dir(profile: AgentProfile, run_dir: Path, running: bool) ->
         "max_lr": profile.max_lr,
         "replay_ratio": profile.replay_ratio,
         "seed": profile.seed,
-        "status": "running" if running else ("done" if status.get("state") == "done" else "finished"),
+        "status": agent_status,
+        "crashed": crashed,
+        "exit_code": exit_code,
         "step": int(status.get("step", 0)),
         "current_stage": int(mastery.get("current_stage", 0)),
         "stages_passed": stages_passed,
@@ -288,26 +306,46 @@ def main() -> None:
             proc = subprocess.Popen(build_cmd(p), cwd=root)
             procs[p.name] = proc
             while proc.poll() is None:
-                entries = [_summarize_agent_dir(r, runs_dir / r.name, running=(r.name in procs and procs[r.name].poll() is None)) for r in roster]
+                entries = [
+                    _summarize_agent_dir(
+                        r,
+                        runs_dir / r.name,
+                        running=(r.name in procs and procs[r.name].poll() is None),
+                        exit_code=procs[r.name].poll() if r.name in procs else None,
+                    )
+                    for r in roster
+                ]
                 _write_json_atomic(arena_dir / "leaderboard.json", evaluate_arena_leaderboard(entries))
                 time.sleep(2.0)
     else:
         for p in roster:
             procs[p.name] = subprocess.Popen(build_cmd(p), cwd=root)
         while any(pr.poll() is None for pr in procs.values()):
-            entries = [_summarize_agent_dir(r, runs_dir / r.name, running=(procs[r.name].poll() is None)) for r in roster]
+            entries = [
+                _summarize_agent_dir(
+                    r,
+                    runs_dir / r.name,
+                    running=(procs[r.name].poll() is None),
+                    exit_code=procs[r.name].poll(),
+                )
+                for r in roster
+            ]
             _write_json_atomic(arena_dir / "leaderboard.json", evaluate_arena_leaderboard(entries))
             time.sleep(2.0)
 
-    final_entries = [_summarize_agent_dir(r, runs_dir / r.name, running=False) for r in roster]
+    final_entries = [
+        _summarize_agent_dir(r, runs_dir / r.name, running=False, exit_code=procs[r.name].poll())
+        for r in roster
+    ]
     board = evaluate_arena_leaderboard(final_entries)
     _write_json_atomic(arena_dir / "leaderboard.json", board)
 
     print("\n=== ARENA FINAL HIERARCHY ===")
     for s in board["standings"]:
         awards_str = " | ".join(s["awards"]) if s["awards"] else "—"
+        crash_tag = f" [CRASHED rc={s['exit_code']}]" if s.get("crashed") else ""
         print(
-            f"  #{s['rank']} {s['hierarchy_title']:14s} | {s['title']:22s} | "
+            f"  #{s['rank']} {s['hierarchy_title']:14s} | {s['title']:22s}{crash_tag} | "
             f"score={s['score_pct']:5.1f}% ({s['grade']}) | bpb={s['bpb']:.3f} | "
             f"safety={s['safety_correct']}/{s['safety_total']} | {awards_str}"
         )
