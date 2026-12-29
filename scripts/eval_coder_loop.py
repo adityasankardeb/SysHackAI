@@ -23,7 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.agent.rag import BM25Index
-from src.rl.verifiers import verify_c_solution
+from src.rl.verifiers import generate_random_cases, verify_c_solution
 
 _CODE_BLOCK_RE = re.compile(r"```(?:c|C)?\s*\n([\s\S]*?)```")
 
@@ -84,7 +84,17 @@ def evaluate_holdout(
             expected_stdout=t.get("expected_stdout"),
             allow_local_unsafe=allow_local_unsafe,
             forbidden_calls=t.get("forbidden_calls", ()),
+            require_sanitizers=not allow_local_unsafe,
         )
+        if res.passed and t.get("case_generator") and t.get("stdin_harness"):
+            res = verify_c_solution(
+                code,
+                t["stdin_harness"],
+                test_cases=generate_random_cases(t["case_generator"], n=6),
+                allow_local_unsafe=allow_local_unsafe,
+                forbidden_calls=t.get("forbidden_calls", ()),
+                require_sanitizers=not allow_local_unsafe,
+            )
         if res.passed:
             passed += 1
             tier_pass[tier] += 1

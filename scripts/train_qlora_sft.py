@@ -83,11 +83,17 @@ def main() -> None:
             return tokenizer(text, truncation=True, max_length=args.max_seq_len, add_special_tokens=False)
         return tokenizer(row["text"], truncation=True, max_length=args.max_seq_len)
 
-    tok_ds = ds.map(format_and_tok, remove_columns=ds.column_names)
-    if len(tok_ds) >= 10:
-        split_ds = tok_ds.train_test_split(test_size=0.1, seed=42)
-        train_ds, eval_ds = split_ds["train"], split_ds["test"]
+    if "task_id" in ds.column_names and len(set(ds["task_id"])) >= 5:
+        unique_ids = sorted(set(ds["task_id"]))
+        import random
+        rng = random.Random(42)
+        rng.shuffle(unique_ids)
+        n_eval = max(1, int(len(unique_ids) * 0.1))
+        eval_ids = set(unique_ids[:n_eval])
+        train_ds = ds.filter(lambda r: r["task_id"] not in eval_ids).map(format_and_tok, remove_columns=ds.column_names)
+        eval_ds = ds.filter(lambda r: r["task_id"] in eval_ids).map(format_and_tok, remove_columns=ds.column_names)
     else:
+        tok_ds = ds.map(format_and_tok, remove_columns=ds.column_names)
         train_ds, eval_ds = tok_ds, None
 
     out_dir = Path(args.output)

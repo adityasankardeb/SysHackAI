@@ -15,6 +15,8 @@
     "split": "train",
     "title": "Overflow-safe uint64_t addition",
     "prompt": "Implement `bool safe_add_u64(uint64_t a, uint64_t b, uint64_t *out)` returning false on overflow or NULL.",
+    "case_generator": "add_u64",
+    "stdin_harness": "#include <inttypes.h>\n#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\nbool safe_add_u64(uint64_t a, uint64_t b, uint64_t *out);\nint main(void){uint64_t a=0,b=0,r=0;if(scanf(\"%\" SCNu64 \" %\" SCNu64,&a,&b)!=2)return 1;bool ok=safe_add_u64(a,b,&r);printf(\"%d %\" PRIu64 \"\\n\",ok?1:0,ok?r:(uint64_t)0);return 0;}\n",
     "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool safe_add_u64(uint64_t a, uint64_t b, uint64_t *out);\nint main(void) {\n    uint64_t r = 0;\n    assert(safe_add_u64(10, 32, &r) && r == 42);\n    assert(safe_add_u64(UINT64_MAX, 0, &r) && r == UINT64_MAX);\n    assert(!safe_add_u64(UINT64_MAX, 1, &r));\n    assert(!safe_add_u64(1, 2, NULL));\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
     "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool safe_add_u64(uint64_t a, uint64_t b, uint64_t *out) {\n    if (out == NULL) return false;\n    if (a > UINT64_MAX - b) return false;\n    *out = a + b;\n    return true;\n}\n"
@@ -175,6 +177,8 @@
     "split": "test",
     "title": "Fixed-point saturating control-loop clamp",
     "prompt": "Implement `int32_t sat_add_clamp(int32_t a, int32_t b, int32_t lo, int32_t hi)` avoiding signed overflow.",
+    "case_generator": "sat_add_clamp",
+    "stdin_harness": "#include <inttypes.h>\n#include <stdint.h>\n#include <stdio.h>\nint32_t sat_add_clamp(int32_t a, int32_t b, int32_t lo, int32_t hi);\nint main(void){int32_t a=0,b=0,lo=0,hi=0;if(scanf(\"%\" SCNd32 \" %\" SCNd32 \" %\" SCNd32 \" %\" SCNd32,&a,&b,&lo,&hi)!=4)return 1;printf(\"%\" PRId32 \"\\n\",sat_add_clamp(a,b,lo,hi));return 0;}\n",
     "harness": "#include <assert.h>\n#include <limits.h>\n#include <stdint.h>\n#include <stdio.h>\nint32_t sat_add_clamp(int32_t a, int32_t b, int32_t lo, int32_t hi);\nint main(void) {\n    assert(sat_add_clamp(INT32_MAX, 100, -50, 1000) == 1000);\n    assert(sat_add_clamp(INT32_MIN, -5, -100, 100) == -100);\n    assert(sat_add_clamp(3, 4, 0, 10) == 7);\n    assert(sat_add_clamp(5, 5, 0, 8) == 8);\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
     "oracle": "#include <stdint.h>\nint32_t sat_add_clamp(int32_t a, int32_t b, int32_t lo, int32_t hi) {\n    int64_t sum = (int64_t)a + (int64_t)b;\n    if (sum < (int64_t)lo) return lo;\n    if (sum > (int64_t)hi) return hi;\n    return (int32_t)sum;\n}\n"

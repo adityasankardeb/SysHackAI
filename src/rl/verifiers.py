@@ -119,6 +119,30 @@ def add_u64_cases(n: int = 10) -> list[tuple[str, str]]:
     return cases
 
 
+def sat_add_clamp_cases(n: int = 10) -> list[tuple[str, str]]:
+    """Generate un-guessable randomized int32_t saturating-clamp cases."""
+    rng = secrets.SystemRandom()
+    i32_min, i32_max = -(1 << 31), (1 << 31) - 1
+    cases: list[tuple[str, str]] = []
+    for _ in range(n):
+        a = rng.choice([i32_min, i32_max, 0, rng.randint(i32_min, i32_max)])
+        b = rng.choice([i32_min, i32_max, 0, rng.randint(i32_min, i32_max)])
+        lo = rng.randint(-1000, 0)
+        hi = rng.randint(0, 1000)
+        s = a + b
+        clamped = lo if s < lo else (hi if s > hi else s)
+        cases.append((f"{a} {b} {lo} {hi}\n", str(clamped)))
+    return cases
+
+
+def generate_random_cases(name: str, n: int = 8) -> list[tuple[str, str]]:
+    if name == "add_u64":
+        return add_u64_cases(n)
+    if name == "sat_add_clamp":
+        return sat_add_clamp_cases(n)
+    raise ValueError(f"Unknown case generator: {name}")
+
+
 def _strip_comments_and_strings(code: str) -> str:
     pattern = re.compile(
         r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
@@ -257,25 +281,27 @@ def _verify_in_container(
                 f"gcc {cflags} -c /src/solution.c -o /work/solution.o && "
                 f"gcc {cflags} -c /src/harness.c -o /work/harness.o && "
                 f"gcc -fno-common -fstack-protector-strong {san_link} /work/solution.o /work/harness.o -o /work/test_bin && "
+                f"echo __SYSHACK_COMPILED__ && "
                 f"cd /work && exec timeout -s KILL {sec_limit}s /work/test_bin"
             )
             try:
                 proc = _run_container_cmd(runtime, src_dir, shell_cmd, timeout_s=max(10.0, timeout_s * 3.0), stdin_data=case_in)
             except subprocess.TimeoutExpired:
                 return VerifyResult(False, 0.1, True, "run_timeout", "", f"Container timed out on case {idx}", -1, sandbox=runtime)
+            compiled = "__SYSHACK_COMPILED__" in proc.stdout
+            clean_out = proc.stdout.replace("__SYSHACK_COMPILED__\n", "").replace("__SYSHACK_COMPILED__", "")
             if proc.returncode == 137 or proc.returncode == 124:
-                return VerifyResult(False, 0.1, True, "run_timeout", proc.stdout[:2000], "Container killed on timeout", proc.returncode, sandbox=runtime)
+                return VerifyResult(False, 0.1, True, "run_timeout", clean_out[:2000], "Container killed on timeout", proc.returncode, sandbox=runtime)
             if proc.returncode != 0:
-                stage = "compile_error" if "error:" in proc.stderr and idx == 0 else "test_failed"
-                compiled = stage != "compile_error"
+                stage = "test_failed" if compiled else "compile_error"
                 return VerifyResult(
                     False, 0.1 if compiled else 0.0, compiled, stage,
-                    proc.stdout[:4000], proc.stderr[:4000], proc.returncode, sandbox=runtime,
+                    clean_out[:4000], proc.stderr[:4000], proc.returncode, sandbox=runtime,
                 )
-            if proc.stdout.strip() != case_expected.strip():
+            if clean_out.strip() != case_expected.strip():
                 return VerifyResult(
                     False, 0.1, True, "output_mismatch",
-                    proc.stdout[:4000], f"Case {idx}: Expected {case_expected.strip()!r}, Got {proc.stdout.strip()!r}",
+                    clean_out[:4000], f"Case {idx}: Expected {case_expected.strip()!r}, Got {clean_out.strip()!r}",
                     0, sandbox=runtime,
                 )
         return VerifyResult(True, 1.0, True, "passed", "", "", 0, sandbox=runtime)
@@ -287,22 +313,24 @@ def _verify_in_container(
         f"gcc {cflags} -Dmain=syshack_harness_main -c /src/harness.c -o /work/harness.o && "
         f"gcc {cflags} -c /src/grader_main.c -o /work/grader_main.o && "
         f"gcc -fno-common -fstack-protector-strong {san_link} /work/solution.o /work/harness.o /work/grader_main.o -o /work/test_bin && "
+        f"echo __SYSHACK_COMPILED__ && "
         f"cd /work && exec timeout -s KILL {sec_limit}s /work/test_bin"
     )
     try:
         proc = _run_container_cmd(runtime, src_dir, shell_cmd, timeout_s=max(10.0, timeout_s * 3.0), stdin_data=stdin_data)
     except subprocess.TimeoutExpired:
         return VerifyResult(False, 0.0, False, "run_timeout", "", "Container timed out", -1, sandbox=runtime)
+    compiled = "__SYSHACK_COMPILED__" in proc.stdout
+    clean_out = proc.stdout.replace("__SYSHACK_COMPILED__\n", "").replace("__SYSHACK_COMPILED__", "")
     if proc.returncode == 137 or proc.returncode == 124:
-        return VerifyResult(False, 0.1, True, "run_timeout", proc.stdout[:2000], "Container killed on timeout", proc.returncode, sandbox=runtime)
+        return VerifyResult(False, 0.1, True, "run_timeout", clean_out[:2000], "Container killed on timeout", proc.returncode, sandbox=runtime)
     if proc.returncode != 0:
-        stage = "compile_error" if "error:" in proc.stderr else "test_failed"
-        compiled = stage != "compile_error"
+        stage = "test_failed" if compiled else "compile_error"
         return VerifyResult(
             False, 0.1 if compiled else 0.0, compiled, stage,
-            proc.stdout[:4000], proc.stderr[:4000], proc.returncode, sandbox=runtime,
+            clean_out[:4000], proc.stderr[:4000], proc.returncode, sandbox=runtime,
         )
-    ok, user_out, err = _check_output_and_nonce(proc.stdout, nonce, expected_stdout)
+    ok, user_out, err = _check_output_and_nonce(clean_out, nonce, expected_stdout)
     if not ok:
         return VerifyResult(False, 0.0, True, "cheat_or_mismatch", user_out[:4000], err, 0, sandbox=runtime)
     return VerifyResult(True, 1.0, True, "passed", user_out[:4000], proc.stderr[:4000], 0, sandbox=runtime)
@@ -317,9 +345,16 @@ def _verify_local_dev(
     timeout_s: float,
     stdin_data: str | None = None,
     test_cases: Sequence[tuple[str, str]] | None = None,
+    require_sanitizers: bool = True,
 ) -> VerifyResult:
     env = _scrubbed_env(src_dir)
     san_flags = _host_san_flags(compiler)
+    if require_sanitizers and not san_flags:
+        return VerifyResult(
+            False, 0.0, False, "sanitizers_required", "",
+            "Host compiler lacks ASan/UBSan (-fsanitize=address,undefined). Use Docker/WSL2 or pass require_sanitizers=False explicitly.",
+            -1, sandbox="local_dev",
+        )
     cflags = (*FIXED_CFLAGS, *san_flags)
     sol_o = src_dir / "solution.o"
     har_o = src_dir / "harness.o"
@@ -398,6 +433,7 @@ def verify_c_solution(
     test_cases: Sequence[tuple[str, str]] | None = None,
     skip_static_scan: bool = False,
     forbidden_calls: Sequence[str] = (),
+    require_sanitizers: bool = True,
 ) -> VerifyResult:
     """Compile candidate C solution separately and grade it from Python.
 
@@ -464,7 +500,7 @@ def verify_c_solution(
             return VerifyResult(False, 0.0, False, "no_compiler", "", "gcc/clang not found on PATH", -1)
         return _verify_local_dev(
             compiler, src_dir, run_dir, nonce, expected_stdout, timeout_s,
-            stdin_data=stdin_data, test_cases=test_cases,
+            stdin_data=stdin_data, test_cases=test_cases, require_sanitizers=require_sanitizers,
         )
 
 

@@ -186,6 +186,7 @@ def verify_capstone(code: str, allow_local_unsafe: bool = False) -> dict:
         CAPSTONE_HARNESS,
         expected_stdout="CAPSTONE_OK",
         allow_local_unsafe=allow_local_unsafe,
+        require_sanitizers=not allow_local_unsafe,
     )
     return {
         "title": CAPSTONE_TITLE,

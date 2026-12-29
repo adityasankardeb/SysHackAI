@@ -29,6 +29,7 @@ from src.agent.rag import BM25Index
 from src.rl.verifiers import (
     DEFAULT_CONTAINER_IMAGE,
     FIXED_CFLAGS,
+    SAN_FLAGS,
     detect_container_runtime,
     find_c_compiler,
 )
@@ -131,7 +132,7 @@ class SystemsACI:
                 out_rel = self._safe_path(str(args.get("output", "a.out"))).relative_to(self.workspace).as_posix()
                 runtime = detect_container_runtime()
                 if runtime is not None:
-                    cflags = " ".join(FIXED_CFLAGS)
+                    cflags = " ".join((*FIXED_CFLAGS, *SAN_FLAGS))
                     srcs = " ".join(shlex.quote(s) for s in sources)
                     res = self._run_in_container(runtime, f"gcc {cflags} {srcs} -o {shlex.quote(out_rel)}", timeout_s=15.0)
                 elif self.allow_local_unsafe:
@@ -164,7 +165,7 @@ class SystemsACI:
                     quoted_args = " ".join(shlex.quote(a) for a in cmd_args)
                     res = self._run_in_container(
                         runtime,
-                        f"{shlex.quote('./' + bin_rel)} {quoted_args}",
+                        f"ASAN_OPTIONS=detect_leaks=0 {shlex.quote('./' + bin_rel)} {quoted_args}",
                         stdin_data=stdin_data,
                         timeout_s=timeout_s * 3.0,
                     )

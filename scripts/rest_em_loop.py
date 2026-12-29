@@ -50,6 +50,7 @@ def filter_verified_trajectories(
                 expected_stdout=task.get("expected_stdout"),
                 allow_local_unsafe=allow_local_unsafe,
                 forbidden_calls=task.get("forbidden_calls", ()),
+                require_sanitizers=not allow_local_unsafe,
             )
             if res.passed:
                 kept += 1

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.rl.verifiers import verify_c_solution
+from src.rl.verifiers import generate_random_cases, verify_c_solution
 
 
 def main() -> None:
@@ -56,7 +56,17 @@ def main() -> None:
             expected_stdout=t.get("expected_stdout"),
             allow_local_unsafe=args.allow_local_unsafe,
             forbidden_calls=t.get("forbidden_calls", ()),
+            require_sanitizers=not args.allow_local_unsafe,
         )
+        if res.passed and t.get("case_generator") and t.get("stdin_harness"):
+            res = verify_c_solution(
+                code,
+                t["stdin_harness"],
+                test_cases=generate_random_cases(t["case_generator"], n=6),
+                allow_local_unsafe=args.allow_local_unsafe,
+                forbidden_calls=t.get("forbidden_calls", ()),
+                require_sanitizers=not args.allow_local_unsafe,
+            )
         status = "PASS" if res.passed else f"FAIL ({res.stage})"
         print(f"[{status}] T{tier} {tid} — reward={res.reward:.2f}")
         if not res.passed and res.stderr:

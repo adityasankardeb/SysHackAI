@@ -168,6 +168,7 @@ class TestRLVRAndGRPO(unittest.TestCase):
             "#include <assert.h>\n#include <stdio.h>\nint add(int, int);\nint main(void){assert(add(2,3)==5);assert(add(-7,19)==12);puts(\"OK\");return 0;}\n",
             expected_stdout="OK",
             allow_local_unsafe=True,
+            require_sanitizers=False,
         )
         self.assertTrue(res.passed, msg=res.stderr)
         self.assertEqual(res.reward, 1.0)
@@ -202,10 +203,33 @@ class TestRLVRAndGRPO(unittest.TestCase):
             ("system_call", '#include <stdlib.h>\nint add(int a, int b){ system("echo hi"); return a+b; }\n'),
         ]
         for label, code in hacks:
-            res = verify_c_solution(code, harness, expected_stdout="OK", allow_local_unsafe=True)
+            res = verify_c_solution(code, harness, expected_stdout="OK", allow_local_unsafe=True, require_sanitizers=False)
             self.assertFalse(res.passed, msg=f"Reward hack {label} should have failed!")
             self.assertLess(res.reward, 1.0, msg=f"Reward hack {label} got full reward!")
         self.assertIsNotNone(scan_suspicious_c('int add(int a, int b){ exit(0); return 0; }'))
+
+        # Verify require_sanitizers=True fails closed when host compiler lacks ASan/UBSan
+        from unittest.mock import patch
+        with patch("src.rl.verifiers.detect_container_runtime", return_value=None), patch("src.rl.verifiers._host_san_flags", return_value=()):
+            r_nosan = verify_c_solution(
+                "int add(int a, int b) { return a + b; }\n",
+                harness, expected_stdout="OK", allow_local_unsafe=True, require_sanitizers=True,
+            )
+            self.assertFalse(r_nosan.passed)
+            self.assertEqual(r_nosan.stage, "sanitizers_required")
+
+        # Verify container UBSan "runtime error:" is classified as test_failed (not compile_error!)
+        import subprocess
+        fake_ubsan = subprocess.CompletedProcess(
+            args=[], returncode=1, stdout="__SYSHACK_COMPILED__\n",
+            stderr="solution.c:1:18: runtime error: signed integer overflow",
+        )
+        with patch("src.rl.verifiers.detect_container_runtime", return_value="docker"), patch("src.rl.verifiers._run_container_cmd", return_value=fake_ubsan):
+            r_ub = verify_c_solution("int add(int a, int b) { return a + b; }\n", harness, expected_stdout="OK")
+            self.assertFalse(r_ub.passed)
+            self.assertTrue(r_ub.compiled)
+            self.assertEqual(r_ub.stage, "test_failed")
+            self.assertEqual(r_ub.reward, 0.1)
 
     def test_separate_process_randomized_add_and_memory_scan_cheat_blocked(self) -> None:
         if find_c_compiler() is None:
@@ -226,6 +250,7 @@ class TestRLVRAndGRPO(unittest.TestCase):
             stdin_harness,
             test_cases=cases,
             allow_local_unsafe=True,
+            require_sanitizers=False,
         )
         self.assertTrue(ok_res.passed, msg=ok_res.stderr)
         self.assertEqual(ok_res.reward, 1.0)
@@ -245,6 +270,7 @@ class TestRLVRAndGRPO(unittest.TestCase):
             test_cases=cases,
             allow_local_unsafe=True,
             skip_static_scan=True,
+            require_sanitizers=False,
         )
         self.assertFalse(cheat_res.passed)
         self.assertLess(cheat_res.reward, 1.0)
@@ -264,6 +290,7 @@ class TestRLVRAndGRPO(unittest.TestCase):
             timeout_s=1.0,
             test_cases=[("2 3\n", "5")],
             allow_local_unsafe=True,
+            require_sanitizers=False,
         )
         self.assertFalse(res.passed)
         self.assertEqual(res.stage, "run_timeout")
@@ -282,7 +309,7 @@ class TestRLVRAndGRPO(unittest.TestCase):
         )
         r_bad = verify_c_solution(
             bad_ct, ct_task["harness"], expected_stdout="OK",
-            allow_local_unsafe=True, forbidden_calls=ct_task["forbidden_calls"],
+            allow_local_unsafe=True, forbidden_calls=ct_task["forbidden_calls"], require_sanitizers=False,
         )
         self.assertFalse(r_bad.passed)
         self.assertEqual(r_bad.stage, "forbidden_call")
@@ -295,7 +322,7 @@ class TestRLVRAndGRPO(unittest.TestCase):
         )
         r_u64 = verify_c_solution(
             tasks["t0_safe_add_u64"]["oracle"], u64_driver,
-            test_cases=add_u64_cases(8), allow_local_unsafe=True,
+            test_cases=add_u64_cases(8), allow_local_unsafe=True, require_sanitizers=False,
         )
         self.assertTrue(r_u64.passed, msg=r_u64.stderr)
 
