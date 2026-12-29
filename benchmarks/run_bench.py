@@ -20,9 +20,13 @@ def main() -> None:
     parser.add_argument("--tasks", default=str(ROOT / "benchmarks" / "tasks.json"))
     parser.add_argument("--oracle", action="store_true", help="Run built-in reference oracle solutions to verify harnesses")
     parser.add_argument("--submissions", help="JSONL file with {'task_id': ..., 'code': ...}")
+    parser.add_argument("--split", choices=["all", "train", "test"], default="all", help="Evaluate only train, held-out test, or all tasks")
+    parser.add_argument("--allow-local-unsafe", action="store_true", help="Allow bare-host execution when Docker/Podman is unavailable (trusted code only)")
     args = parser.parse_args()
 
     tasks = json.loads(Path(args.tasks).read_text(encoding="utf-8"))
+    if args.split != "all":
+        tasks = [t for t in tasks if t.get("split", "test") == args.split]
     if args.oracle:
         code_by_id = {t["id"]: t["oracle"] for t in tasks}
     elif args.submissions:
@@ -46,7 +50,12 @@ def main() -> None:
         if not code:
             print(f"[MISS] T{tier} {tid}: no submission")
             continue
-        res = verify_c_solution(code, t["harness"], expected_stdout=t.get("expected_stdout"))
+        res = verify_c_solution(
+            code,
+            t["harness"],
+            expected_stdout=t.get("expected_stdout"),
+            allow_local_unsafe=args.allow_local_unsafe,
+        )
         status = "PASS" if res.passed else f"FAIL ({res.stage})"
         print(f"[{status}] T{tier} {tid} — reward={res.reward:.2f}")
         if not res.passed and res.stderr:

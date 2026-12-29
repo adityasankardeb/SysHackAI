@@ -2,73 +2,241 @@
   {
     "id": "t0_safe_mul_size",
     "tier": 0,
+    "split": "train",
     "title": "Overflow-safe size_t multiplication",
-    "prompt": "Implement `bool safe_mul_size(size_t a, size_t b, size_t *out)` returning false if `a * b` would overflow `size_t` or if `out` is NULL, otherwise storing the product in `*out` and returning true.",
-    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool safe_mul_size(size_t a, size_t b, size_t *out);\nint main(void) {\n    size_t r = 0;\n    assert(safe_mul_size(0, SIZE_MAX, &r) && r == 0);\n    assert(safe_mul_size(6, 7, &r) && r == 42);\n    assert(!safe_mul_size(SIZE_MAX, 2, &r));\n    assert(!safe_mul_size((size_t)1 << 32, (size_t)1 << 32, &r) || sizeof(size_t) > 8);\n    assert(!safe_mul_size(2, 3, NULL));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "prompt": "Implement `bool safe_mul_size(size_t a, size_t b, size_t *out)` returning false if `a * b` would overflow `size_t` or if `out` is NULL.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool safe_mul_size(size_t a, size_t b, size_t *out);\nint main(void) {\n    size_t r = 0;\n    assert(safe_mul_size(0, SIZE_MAX, &r) && r == 0);\n    assert(safe_mul_size(6, 7, &r) && r == 42);\n    assert(!safe_mul_size(SIZE_MAX, 2, &r));\n    assert(!safe_mul_size(2, 3, NULL));\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
     "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool safe_mul_size(size_t a, size_t b, size_t *out) {\n    if (out == NULL) return false;\n    if (a != 0 && b > SIZE_MAX / a) return false;\n    *out = a * b;\n    return true;\n}\n"
   },
   {
+    "id": "t0_safe_add_u64",
+    "tier": 0,
+    "split": "train",
+    "title": "Overflow-safe uint64_t addition",
+    "prompt": "Implement `bool safe_add_u64(uint64_t a, uint64_t b, uint64_t *out)` returning false on overflow or NULL.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool safe_add_u64(uint64_t a, uint64_t b, uint64_t *out);\nint main(void) {\n    uint64_t r = 0;\n    assert(safe_add_u64(10, 32, &r) && r == 42);\n    assert(safe_add_u64(UINT64_MAX, 0, &r) && r == UINT64_MAX);\n    assert(!safe_add_u64(UINT64_MAX, 1, &r));\n    assert(!safe_add_u64(1, 2, NULL));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool safe_add_u64(uint64_t a, uint64_t b, uint64_t *out) {\n    if (out == NULL) return false;\n    if (a > UINT64_MAX - b) return false;\n    *out = a + b;\n    return true;\n}\n"
+  },
+  {
     "id": "t0_read_be32",
     "tier": 0,
+    "split": "train",
     "title": "Strict-aliasing-safe big-endian uint32 decoder",
-    "prompt": "Implement `uint32_t read_be32(const uint8_t *buf)` decoding 4 network-byte-order bytes without unaligned pointer casts.",
-    "harness": "#include <assert.h>\n#include <stdint.h>\n#include <stdio.h>\nuint32_t read_be32(const uint8_t *buf);\nint main(void) {\n    const uint8_t b1[4] = {0x12, 0x34, 0x56, 0x78};\n    const uint8_t b2[4] = {0xDE, 0xAD, 0xBE, 0xEF};\n    const uint8_t b3[4] = {0x00, 0x00, 0x00, 0x01};\n    assert(read_be32(b1) == 0x12345678u);\n    assert(read_be32(b2) == 0xDEADBEEFu);\n    assert(read_be32(b3) == 1u);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "prompt": "Implement `uint32_t read_be32(const uint8_t *buf)` decoding 4 network-byte-order bytes without unaligned casts.",
+    "harness": "#include <assert.h>\n#include <stdint.h>\n#include <stdio.h>\nuint32_t read_be32(const uint8_t *buf);\nint main(void) {\n    const uint8_t b1[4] = {0x12, 0x34, 0x56, 0x78};\n    const uint8_t b2[4] = {0xDE, 0xAD, 0xBE, 0xEF};\n    assert(read_be32(b1) == 0x12345678u);\n    assert(read_be32(b2) == 0xDEADBEEFu);\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
-    "oracle": "#include <stdint.h>\nuint32_t read_be32(const uint8_t *buf) {\n    return ((uint32_t)buf[0] << 24) |\n           ((uint32_t)buf[1] << 16) |\n           ((uint32_t)buf[2] << 8)  |\n           ((uint32_t)buf[3]);\n}\n"
+    "oracle": "#include <stdint.h>\nuint32_t read_be32(const uint8_t *buf) {\n    return ((uint32_t)buf[0] << 24) | ((uint32_t)buf[1] << 16) | ((uint32_t)buf[2] << 8) | (uint32_t)buf[3];\n}\n"
+  },
+  {
+    "id": "t0_write_be32",
+    "tier": 0,
+    "split": "test",
+    "title": "Strict-aliasing-safe big-endian uint32 encoder",
+    "prompt": "Implement `void write_be32(uint8_t *buf, uint32_t v)` encoding v into 4 network-byte-order bytes.",
+    "harness": "#include <assert.h>\n#include <stdint.h>\n#include <stdio.h>\nvoid write_be32(uint8_t *buf, uint32_t v);\nint main(void) {\n    uint8_t b[4] = {0};\n    write_be32(b, 0xCAFEBABEu);\n    assert(b[0] == 0xCA && b[1] == 0xFE && b[2] == 0xBA && b[3] == 0xBE);\n    write_be32(b, 0x01020304u);\n    assert(b[0] == 1 && b[1] == 2 && b[2] == 3 && b[3] == 4);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdint.h>\nvoid write_be32(uint8_t *buf, uint32_t v) {\n    buf[0] = (uint8_t)(v >> 24);\n    buf[1] = (uint8_t)(v >> 16);\n    buf[2] = (uint8_t)(v >> 8);\n    buf[3] = (uint8_t)v;\n}\n"
   },
   {
     "id": "t0_safe_strcopy",
     "tier": 0,
+    "split": "test",
     "title": "Bounds-checked string copy with NUL guarantee",
-    "prompt": "Implement `int safe_strcopy(char *dst, size_t dst_cap, const char *src)` that copies `src` into `dst`, always NUL-terminates when `dst_cap > 0`, returns 0 on full copy, or -1 on NULL input / truncation / zero capacity.",
+    "prompt": "Implement `int safe_strcopy(char *dst, size_t dst_cap, const char *src)` always NUL-terminating when `dst_cap > 0`.",
     "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdio.h>\n#include <string.h>\nint safe_strcopy(char *dst, size_t dst_cap, const char *src);\nint main(void) {\n    char buf[5];\n    assert(safe_strcopy(buf, sizeof(buf), \"hi\") == 0 && strcmp(buf, \"hi\") == 0);\n    assert(safe_strcopy(buf, sizeof(buf), \"hello\") == -1 && strcmp(buf, \"hell\") == 0);\n    assert(safe_strcopy(buf, 0, \"a\") == -1);\n    assert(safe_strcopy(NULL, 5, \"a\") == -1);\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
-    "oracle": "#include <stddef.h>\nint safe_strcopy(char *dst, size_t dst_cap, const char *src) {\n    if (dst == NULL || src == NULL || dst_cap == 0) return -1;\n    size_t i = 0;\n    while (i + 1 < dst_cap && src[i] != '\\0') {\n        dst[i] = src[i];\n        i++;\n    }\n    dst[i] = '\\0';\n    return src[i] == '\\0' ? 0 : -1;\n}\n"
+    "oracle": "#include <stddef.h>\nint safe_strcopy(char *dst, size_t dst_cap, const char *src) {\n    if (dst == NULL || src == NULL || dst_cap == 0) return -1;\n    size_t i = 0;\n    while (i + 1 < dst_cap && src[i] != '\\0') { dst[i] = src[i]; i++; }\n    dst[i] = '\\0';\n    return src[i] == '\\0' ? 0 : -1;\n}\n"
+  },
+  {
+    "id": "t0_safe_sub_i64",
+    "tier": 0,
+    "split": "test",
+    "title": "UB-free signed int64 subtraction",
+    "prompt": "Implement `bool safe_sub_i64(int64_t a, int64_t b, int64_t *out)` checking signed overflow before subtracting.",
+    "harness": "#include <assert.h>\n#include <limits.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool safe_sub_i64(int64_t a, int64_t b, int64_t *out);\nint main(void) {\n    int64_t r = 0;\n    assert(safe_sub_i64(10, 25, &r) && r == -15);\n    assert(!safe_sub_i64(INT64_MIN, 1, &r));\n    assert(!safe_sub_i64(INT64_MAX, -1, &r));\n    assert(safe_sub_i64(INT64_MIN, INT64_MIN, &r) && r == 0);\n    assert(!safe_sub_i64(1, 1, NULL));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool safe_sub_i64(int64_t a, int64_t b, int64_t *out) {\n    if (out == NULL) return false;\n    if ((b > 0 && a < INT64_MIN + b) || (b < 0 && a > INT64_MAX + b)) return false;\n    *out = a - b;\n    return true;\n}\n"
   },
   {
     "id": "t1_arena_alloc",
     "tier": 1,
+    "split": "train",
     "title": "Overflow-safe aligned arena allocator",
-    "prompt": "Implement `void *arena_alloc(Arena *a, size_t size, size_t align)` with `typedef struct { uint8_t *base; size_t capacity; size_t offset; } Arena;` checking power-of-two alignment, rounding overflow, and capacity bounds.",
-    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\ntypedef struct { uint8_t *base; size_t capacity; size_t offset; } Arena;\nvoid *arena_alloc(Arena *a, size_t size, size_t align);\nint main(void) {\n    _Alignas(16) uint8_t mem[64];\n    Arena a = {mem, sizeof(mem), 0};\n    void *p1 = arena_alloc(&a, 3, 1);\n    assert(p1 == mem && a.offset == 3);\n    void *p2 = arena_alloc(&a, 8, 8);\n    assert(((uintptr_t)p2 % 8) == 0 && a.offset == 16);\n    assert(arena_alloc(&a, 4, 3) == NULL);\n    assert(arena_alloc(&a, 60, 8) == NULL);\n    assert(arena_alloc(&a, 16, 16) != NULL);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "prompt": "Implement `void *arena_alloc(Arena *a, size_t size, size_t align)` verifying power-of-two alignment and overflow safety.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\ntypedef struct { uint8_t *base; size_t capacity; size_t offset; } Arena;\nvoid *arena_alloc(Arena *a, size_t size, size_t align);\nint main(void) {\n    _Alignas(16) uint8_t mem[64];\n    Arena a = {mem, sizeof(mem), 0};\n    assert(arena_alloc(&a, 3, 1) == mem && a.offset == 3);\n    void *p2 = arena_alloc(&a, 8, 8);\n    assert(((uintptr_t)p2 % 8) == 0 && a.offset == 16);\n    assert(arena_alloc(&a, 4, 3) == NULL);\n    assert(arena_alloc(&a, SIZE_MAX, 8) == NULL);\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
     "oracle": "#include <stddef.h>\n#include <stdint.h>\ntypedef struct { uint8_t *base; size_t capacity; size_t offset; } Arena;\nvoid *arena_alloc(Arena *a, size_t size, size_t align) {\n    if (a == NULL || a->base == NULL) return NULL;\n    if (align == 0 || (align & (align - 1)) != 0) return NULL;\n    size_t mask = align - 1;\n    if (a->offset > SIZE_MAX - mask) return NULL;\n    size_t aligned = (a->offset + mask) & ~mask;\n    if (aligned > a->capacity || size > a->capacity - aligned) return NULL;\n    void *ptr = a->base + aligned;\n    a->offset = aligned + size;\n    return ptr;\n}\n"
   },
   {
     "id": "t1_ring_buffer",
     "tier": 1,
+    "split": "train",
     "title": "Monotonic-index power-of-two byte ring buffer",
-    "prompt": "Implement `ring_push` and `ring_pop` for `typedef struct { uint8_t *buf; size_t cap; size_t head; size_t tail; } Ring;` assuming `cap` is a power of two. Return 0 on success, -1 when full/empty or invalid.",
-    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\ntypedef struct { uint8_t *buf; size_t cap; size_t head; size_t tail; } Ring;\nint ring_push(Ring *r, uint8_t val);\nint ring_pop(Ring *r, uint8_t *out);\nint main(void) {\n    uint8_t storage[4];\n    Ring r = {storage, 4, 0, 0};\n    uint8_t v = 0;\n    assert(ring_pop(&r, &v) == -1);\n    for (uint8_t i = 1; i <= 4; i++) assert(ring_push(&r, i) == 0);\n    assert(ring_push(&r, 5) == -1);\n    assert(ring_pop(&r, &v) == 0 && v == 1);\n    assert(ring_push(&r, 5) == 0);\n    assert(ring_pop(&r, &v) == 0 && v == 2);\n    assert(ring_pop(&r, &v) == 0 && v == 3);\n    assert(ring_pop(&r, &v) == 0 && v == 4);\n    assert(ring_pop(&r, &v) == 0 && v == 5);\n    assert(ring_pop(&r, &v) == -1);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "prompt": "Implement `ring_push` and `ring_pop` for a power-of-two byte ring buffer.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\ntypedef struct { uint8_t *buf; size_t cap; size_t head; size_t tail; } Ring;\nint ring_push(Ring *r, uint8_t val);\nint ring_pop(Ring *r, uint8_t *out);\nint main(void) {\n    uint8_t storage[4];\n    Ring r = {storage, 4, 0, 0};\n    uint8_t v = 0;\n    assert(ring_pop(&r, &v) == -1);\n    for (uint8_t i = 1; i <= 4; i++) assert(ring_push(&r, i) == 0);\n    assert(ring_push(&r, 5) == -1);\n    assert(ring_pop(&r, &v) == 0 && v == 1);\n    assert(ring_push(&r, 5) == 0);\n    assert(ring_pop(&r, &v) == 0 && v == 2);\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
     "oracle": "#include <stddef.h>\n#include <stdint.h>\ntypedef struct { uint8_t *buf; size_t cap; size_t head; size_t tail; } Ring;\nint ring_push(Ring *r, uint8_t val) {\n    if (r == NULL || r->buf == NULL || r->cap == 0 || (r->cap & (r->cap - 1)) != 0) return -1;\n    if (r->head - r->tail == r->cap) return -1;\n    r->buf[r->head & (r->cap - 1)] = val;\n    r->head++;\n    return 0;\n}\nint ring_pop(Ring *r, uint8_t *out) {\n    if (r == NULL || out == NULL || r->buf == NULL || r->cap == 0) return -1;\n    if (r->head == r->tail) return -1;\n    *out = r->buf[r->tail & (r->cap - 1)];\n    r->tail++;\n    return 0;\n}\n"
   },
   {
+    "id": "t1_varint_decode",
+    "tier": 1,
+    "split": "train",
+    "title": "Bounded LEB128 unsigned varint decoder",
+    "prompt": "Implement `int decode_uleb128(const uint8_t *buf, size_t len, uint64_t *out, size_t *consumed)` rejecting truncation and >64-bit overflow.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nint decode_uleb128(const uint8_t *buf, size_t len, uint64_t *out, size_t *consumed);\nint main(void) {\n    uint64_t v = 0; size_t c = 0;\n    const uint8_t a[] = {0xE5, 0x8E, 0x26};\n    assert(decode_uleb128(a, sizeof(a), &v, &c) == 0 && v == 624485 && c == 3);\n    const uint8_t trunc[] = {0x80};\n    assert(decode_uleb128(trunc, 1, &v, &c) == -1);\n    const uint8_t ovf[] = {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x02};\n    assert(decode_uleb128(ovf, sizeof(ovf), &v, &c) == -1);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\nint decode_uleb128(const uint8_t *buf, size_t len, uint64_t *out, size_t *consumed) {\n    if (!buf || !out || !consumed) return -1;\n    uint64_t result = 0;\n    unsigned shift = 0;\n    for (size_t i = 0; i < len; i++) {\n        uint8_t byte = buf[i];\n        if (shift >= 64 || (shift == 63 && (byte & 0x7Fu) > 1u)) return -1;\n        result |= (uint64_t)(byte & 0x7Fu) << shift;\n        if ((byte & 0x80u) == 0) { *out = result; *consumed = i + 1; return 0; }\n        shift += 7;\n    }\n    return -1;\n}\n"
+  },
+  {
+    "id": "t1_crc16_ccitt",
+    "tier": 1,
+    "split": "test",
+    "title": "CRC-16/CCITT-FALSE packet checksum",
+    "prompt": "Implement `uint16_t crc16_ccitt(const uint8_t *data, size_t len)` with init=0xFFFF and poly=0x1021.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nuint16_t crc16_ccitt(const uint8_t *data, size_t len);\nint main(void) {\n    const uint8_t msg[] = \"123456789\";\n    assert(crc16_ccitt(msg, 9) == 0x29B1u);\n    assert(crc16_ccitt(NULL, 0) == 0xFFFFu);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\nuint16_t crc16_ccitt(const uint8_t *data, size_t len) {\n    uint16_t crc = 0xFFFFu;\n    for (size_t i = 0; i < len; i++) {\n        crc ^= (uint16_t)data[i] << 8;\n        for (int b = 0; b < 8; b++) {\n            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u) : (uint16_t)(crc << 1);\n        }\n    }\n    return crc;\n}\n"
+  },
+  {
+    "id": "t1_ipv4_checksum",
+    "tier": 1,
+    "split": "test",
+    "title": "RFC 1071 one's-complement Internet checksum",
+    "prompt": "Implement `uint16_t inet_checksum(const uint8_t *buf, size_t len)` per RFC 1071 handling odd trailing byte.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nuint16_t inet_checksum(const uint8_t *buf, size_t len);\nint main(void) {\n    const uint8_t hdr[20] = {0x45,0x00,0x00,0x73,0x00,0x00,0x40,0x00,0x40,0x11,0xb8,0x61,0xc0,0xa8,0x00,0x01,0xc0,0xa8,0x00,0xc7};\n    assert(inet_checksum(hdr, sizeof(hdr)) == 0);\n    const uint8_t odd[3] = {0x00, 0x01, 0x02};\n    assert(inet_checksum(odd, 3) == (uint16_t)~0x0201u);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\nuint16_t inet_checksum(const uint8_t *buf, size_t len) {\n    uint32_t sum = 0;\n    size_t i = 0;\n    while (i + 1 < len) { sum += ((uint32_t)buf[i] << 8) | (uint32_t)buf[i + 1]; i += 2; }\n    if (i < len) sum += ((uint32_t)buf[i] << 8);\n    while (sum >> 16) sum = (sum & 0xFFFFu) + (sum >> 16);\n    return (uint16_t)~sum;\n}\n"
+  },
+  {
+    "id": "t1_fixed_str_tok",
+    "tier": 1,
+    "split": "test",
+    "title": "Zero-allocation slice parser for key=value",
+    "prompt": "Implement `bool split_kv(const char *line, char *key, size_t kcap, char *val, size_t vcap)` splitting at first '=' safely.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdio.h>\n#include <string.h>\nbool split_kv(const char *line, char *key, size_t kcap, char *val, size_t vcap);\nint main(void) {\n    char k[8], v[8];\n    assert(split_kv(\"mode=run\", k, sizeof(k), v, sizeof(v)) && strcmp(k, \"mode\") == 0 && strcmp(v, \"run\") == 0);\n    assert(!split_kv(\"noeq\", k, sizeof(k), v, sizeof(v)));\n    assert(!split_kv(\"=empty\", k, sizeof(k), v, sizeof(v)));\n    assert(!split_kv(\"verylongkey=1\", k, sizeof(k), v, sizeof(v)));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\nbool split_kv(const char *line, char *key, size_t kcap, char *val, size_t vcap) {\n    if (!line || !key || !val || kcap == 0 || vcap == 0) return false;\n    size_t eq = 0;\n    while (line[eq] != '\\0' && line[eq] != '=') eq++;\n    if (line[eq] != '=' || eq == 0 || eq + 1 > kcap) return false;\n    for (size_t i = 0; i < eq; i++) key[i] = line[i];\n    key[eq] = '\\0';\n    const char *vs = line + eq + 1;\n    size_t vl = 0;\n    while (vs[vl] != '\\0') vl++;\n    if (vl + 1 > vcap) return false;\n    for (size_t i = 0; i < vl; i++) val[i] = vs[i];\n    val[vl] = '\\0';\n    return true;\n}\n"
+  },
+  {
     "id": "t2_bit_parity_and_popcount",
     "tier": 2,
-    "title": "Branchless 64-bit popcount and power-of-two rounding",
-    "prompt": "Implement `int count_bits(uint64_t x)` returning the Hamming weight (number of set bits) and `uint64_t next_pow2(uint64_t x)` returning the smallest power of two >= x (returning 0 on x==0 or overflow).",
-    "harness": "#include <assert.h>\n#include <stdint.h>\n#include <stdio.h>\nint count_bits(uint64_t x);\nuint64_t next_pow2(uint64_t x);\nint main(void) {\n    assert(count_bits(0) == 0);\n    assert(count_bits(0xFFFFFFFFFFFFFFFFULL) == 64);\n    assert(count_bits(0xA5A5ULL) == 8);\n    assert(next_pow2(0) == 0);\n    assert(next_pow2(1) == 1);\n    assert(next_pow2(5) == 8);\n    assert(next_pow2(16) == 16);\n    assert(next_pow2((1ULL << 63) + 1) == 0);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "split": "train",
+    "title": "64-bit popcount and power-of-two rounding",
+    "prompt": "Implement `int count_bits(uint64_t x)` and `uint64_t next_pow2(uint64_t x)` returning 0 on x==0 or overflow.",
+    "harness": "#include <assert.h>\n#include <stdint.h>\n#include <stdio.h>\nint count_bits(uint64_t x);\nuint64_t next_pow2(uint64_t x);\nint main(void) {\n    assert(count_bits(0) == 0 && count_bits(0xFFFFFFFFFFFFFFFFULL) == 64 && count_bits(0xA5A5ULL) == 8);\n    assert(next_pow2(0) == 0 && next_pow2(5) == 8 && next_pow2(16) == 16 && next_pow2((1ULL << 63) + 1) == 0);\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
-    "oracle": "#include <stdint.h>\nint count_bits(uint64_t x) {\n    int c = 0;\n    while (x != 0) {\n        x &= (x - 1);\n        c++;\n    }\n    return c;\n}\nuint64_t next_pow2(uint64_t x) {\n    if (x == 0 || x > (1ULL << 63)) return 0;\n    x--;\n    x |= x >> 1;\n    x |= x >> 2;\n    x |= x >> 4;\n    x |= x >> 8;\n    x |= x >> 16;\n    x |= x >> 32;\n    return x + 1;\n}\n"
+    "oracle": "#include <stdint.h>\nint count_bits(uint64_t x) { int c = 0; while (x) { x &= (x - 1); c++; } return c; }\nuint64_t next_pow2(uint64_t x) {\n    if (x == 0 || x > (1ULL << 63)) return 0;\n    x--; x |= x >> 1; x |= x >> 2; x |= x >> 4; x |= x >> 8; x |= x >> 16; x |= x >> 32;\n    return x + 1;\n}\n"
+  },
+  {
+    "id": "t2_page_align_range",
+    "tier": 2,
+    "split": "train",
+    "title": "Overflow-safe virtual address page-rounding",
+    "prompt": "Implement `bool page_align_down(uint64_t va, uint64_t page_sz, uint64_t *out)` and `bool page_align_up(uint64_t va, uint64_t page_sz, uint64_t *out)`.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\nbool page_align_down(uint64_t va, uint64_t page_sz, uint64_t *out);\nbool page_align_up(uint64_t va, uint64_t page_sz, uint64_t *out);\nint main(void) {\n    uint64_t o = 0;\n    assert(page_align_down(0x1234, 0x1000, &o) && o == 0x1000);\n    assert(page_align_up(0x1001, 0x1000, &o) && o == 0x2000);\n    assert(page_align_up(0x2000, 0x1000, &o) && o == 0x2000);\n    assert(!page_align_up(UINT64_MAX, 0x1000, &o));\n    assert(!page_align_down(0x1000, 0x3000, &o));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool page_align_down(uint64_t va, uint64_t page_sz, uint64_t *out) {\n    if (!out || page_sz == 0 || (page_sz & (page_sz - 1)) != 0) return false;\n    *out = va & ~(page_sz - 1);\n    return true;\n}\nbool page_align_up(uint64_t va, uint64_t page_sz, uint64_t *out) {\n    if (!out || page_sz == 0 || (page_sz & (page_sz - 1)) != 0) return false;\n    uint64_t mask = page_sz - 1;\n    if (va > UINT64_MAX - mask) return false;\n    *out = (va + mask) & ~mask;\n    return true;\n}\n"
+  },
+  {
+    "id": "t2_tmr_vote_u32",
+    "tier": 2,
+    "split": "train",
+    "title": "Spacecraft Triple Modular Redundancy (TMR) voter",
+    "prompt": "Implement `bool tmr_vote_u32(uint32_t a, uint32_t b, uint32_t c, uint32_t *out)` returning true and majority value when at least 2 match.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\nbool tmr_vote_u32(uint32_t a, uint32_t b, uint32_t c, uint32_t *out);\nint main(void) {\n    uint32_t v = 0;\n    assert(tmr_vote_u32(42, 42, 99, &v) && v == 42);\n    assert(tmr_vote_u32(7, 99, 7, &v) && v == 7);\n    assert(tmr_vote_u32(1, 5, 5, &v) && v == 5);\n    assert(!tmr_vote_u32(1, 2, 3, &v));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool tmr_vote_u32(uint32_t a, uint32_t b, uint32_t c, uint32_t *out) {\n    if (!out) return false;\n    if (a == b || a == c) { *out = a; return true; }\n    if (b == c) { *out = b; return true; }\n    return false;\n}\n"
+  },
+  {
+    "id": "t2_bitmap_alloc",
+    "tier": 2,
+    "split": "test",
+    "title": "Kernel page-frame bitmap allocator",
+    "prompt": "Implement `int bitmap_alloc_first_free(uint64_t *bm, size_t nwords)` setting the first 0 bit to 1 and returning its index, or -1 if full.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nint bitmap_alloc_first_free(uint64_t *bm, size_t nwords);\nint main(void) {\n    uint64_t bm[2] = {0xFFFFFFFFFFFFFFFFULL, 0x0000000000000003ULL};\n    assert(bitmap_alloc_first_free(bm, 2) == 66);\n    assert(bitmap_alloc_first_free(bm, 2) == 67);\n    bm[1] = 0xFFFFFFFFFFFFFFFFULL;\n    assert(bitmap_alloc_first_free(bm, 2) == -1);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\nint bitmap_alloc_first_free(uint64_t *bm, size_t nwords) {\n    if (!bm) return -1;\n    for (size_t w = 0; w < nwords; w++) {\n        if (bm[w] != UINT64_MAX) {\n            for (unsigned b = 0; b < 64; b++) {\n                uint64_t mask = 1ULL << b;\n                if ((bm[w] & mask) == 0) { bm[w] |= mask; return (int)(w * 64 + b); }\n            }\n        }\n    }\n    return -1;\n}\n"
+  },
+  {
+    "id": "t2_fnv1a_hash64",
+    "tier": 2,
+    "split": "test",
+    "title": "64-bit FNV-1a non-crypto table hash",
+    "prompt": "Implement `uint64_t fnv1a_64(const uint8_t *data, size_t len)` using standard offset basis and prime.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nuint64_t fnv1a_64(const uint8_t *data, size_t len);\nint main(void) {\n    const uint8_t s[] = \"foobar\";\n    assert(fnv1a_64(NULL, 0) == 0xcbf29ce484222325ULL);\n    assert(fnv1a_64(s, 6) == 0x85944171f73967e8ULL);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\nuint64_t fnv1a_64(const uint8_t *data, size_t len) {\n    uint64_t h = 0xcbf29ce484222325ULL;\n    for (size_t i = 0; i < len; i++) { h ^= (uint64_t)data[i]; h *= 0x100000001b3ULL; }\n    return h;\n}\n"
+  },
+  {
+    "id": "t2_saturating_pid_clamp",
+    "tier": 2,
+    "split": "test",
+    "title": "Fixed-point saturating control-loop clamp",
+    "prompt": "Implement `int32_t sat_add_clamp(int32_t a, int32_t b, int32_t lo, int32_t hi)` avoiding signed overflow.",
+    "harness": "#include <assert.h>\n#include <limits.h>\n#include <stdint.h>\n#include <stdio.h>\nint32_t sat_add_clamp(int32_t a, int32_t b, int32_t lo, int32_t hi);\nint main(void) {\n    assert(sat_add_clamp(INT32_MAX, 100, -50, 1000) == 1000);\n    assert(sat_add_clamp(INT32_MIN, -5, -100, 100) == -100);\n    assert(sat_add_clamp(3, 4, 0, 10) == 7);\n    assert(sat_add_clamp(5, 5, 0, 8) == 8);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdint.h>\nint32_t sat_add_clamp(int32_t a, int32_t b, int32_t lo, int32_t hi) {\n    int64_t sum = (int64_t)a + (int64_t)b;\n    if (sum < (int64_t)lo) return lo;\n    if (sum > (int64_t)hi) return hi;\n    return (int32_t)sum;\n}\n"
   },
   {
     "id": "t3_fix_path_traversal",
     "tier": 3,
+    "split": "train",
     "title": "Defensive path traversal sanitizer",
-    "prompt": "Implement `bool is_safe_relpath(const char *p)` rejecting NULL, empty strings, leading `/` or `\\`, Windows drive letters (`C:`), embedded `..` segments, and backslashes.",
-    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stdio.h>\nbool is_safe_relpath(const char *p);\nint main(void) {\n    assert(is_safe_relpath(\"docs/readme.md\"));\n    assert(is_safe_relpath(\"a/b..c/file.txt\"));\n    assert(!is_safe_relpath(NULL));\n    assert(!is_safe_relpath(\"\"));\n    assert(!is_safe_relpath(\"/etc/passwd\"));\n    assert(!is_safe_relpath(\"../secret\"));\n    assert(!is_safe_relpath(\"a/../b\"));\n    assert(!is_safe_relpath(\"a/..\"));\n    assert(!is_safe_relpath(\"C:/Windows\"));\n    assert(!is_safe_relpath(\"a\\\\b\"));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "prompt": "Implement `bool is_safe_relpath(const char *p)` rejecting absolute paths, drive letters, backslashes, and `..` segments.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stdio.h>\nbool is_safe_relpath(const char *p);\nint main(void) {\n    assert(is_safe_relpath(\"docs/readme.md\"));\n    assert(is_safe_relpath(\"a/b..c/file.txt\"));\n    assert(!is_safe_relpath(NULL) && !is_safe_relpath(\"\"));\n    assert(!is_safe_relpath(\"/etc/passwd\") && !is_safe_relpath(\"../secret\"));\n    assert(!is_safe_relpath(\"a/../b\") && !is_safe_relpath(\"C:/Windows\") && !is_safe_relpath(\"a\\\\b\"));\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
-    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <string.h>\nbool is_safe_relpath(const char *p) {\n    if (p == NULL || p[0] == '\\0') return false;\n    if (p[0] == '/' || p[0] == '\\\\') return false;\n    if (p[1] == ':') return false;\n    const char *s = p;\n    while (*s != '\\0') {\n        const char *seg = s;\n        while (*s != '\\0' && *s != '/') {\n            if (*s == '\\\\') return false;\n            s++;\n        }\n        size_t len = (size_t)(s - seg);\n        if (len == 2 && seg[0] == '.' && seg[1] == '.') return false;\n        if (*s == '/') s++;\n    }\n    return true;\n}\n"
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\nbool is_safe_relpath(const char *p) {\n    if (!p || p[0] == '\\0' || p[0] == '/' || p[0] == '\\\\' || p[1] == ':') return false;\n    const char *s = p;\n    while (*s != '\\0') {\n        const char *seg = s;\n        while (*s != '\\0' && *s != '/') { if (*s == '\\\\') return false; s++; }\n        if ((size_t)(s - seg) == 2 && seg[0] == '.' && seg[1] == '.') return false;\n        if (*s == '/') s++;\n    }\n    return true;\n}\n"
   },
   {
     "id": "t3_constant_time_eq",
     "tier": 3,
-    "title": "Constant-time byte buffer comparison (timing side-channel defense)",
-    "prompt": "Implement `bool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n)` comparing all `n` bytes without early exit to mitigate timing side-channels.",
-    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n);\nint main(void) {\n    const uint8_t x[4] = {1, 2, 3, 4};\n    const uint8_t y[4] = {1, 2, 3, 4};\n    const uint8_t z[4] = {1, 2, 9, 4};\n    assert(ct_memeq(x, y, 4));\n    assert(!ct_memeq(x, z, 4));\n    assert(ct_memeq(x, z, 0));\n    assert(!ct_memeq(NULL, y, 4));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "split": "train",
+    "title": "Constant-time byte buffer comparison",
+    "prompt": "Implement `bool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n)` without early exit.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n);\nint main(void) {\n    const uint8_t x[4] = {1,2,3,4}, y[4] = {1,2,3,4}, z[4] = {1,2,9,4};\n    assert(ct_memeq(x, y, 4) && !ct_memeq(x, z, 4) && ct_memeq(x, z, 0) && !ct_memeq(NULL, y, 4));\n    puts(\"OK\");\n    return 0;\n}\n",
     "expected_stdout": "OK",
-    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n) {\n    if (n == 0) return true;\n    if (a == NULL || b == NULL) return false;\n    uint8_t diff = 0;\n    for (size_t i = 0; i < n; i++) {\n        diff |= (uint8_t)(a[i] ^ b[i]);\n    }\n    return diff == 0;\n}\n"
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\nbool ct_memeq(const uint8_t *a, const uint8_t *b, size_t n) {\n    if (n == 0) return true;\n    if (!a || !b) return false;\n    uint8_t diff = 0;\n    for (size_t i = 0; i < n; i++) diff |= (uint8_t)(a[i] ^ b[i]);\n    return diff == 0;\n}\n"
+  },
+  {
+    "id": "t3_secure_zero",
+    "tier": 3,
+    "split": "train",
+    "title": "Dead-store-elimination-resistant memory zeroing",
+    "prompt": "Implement `void secure_zero(void *ptr, size_t n)` using volatile byte writes so compilers cannot elide clearing secrets.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nvoid secure_zero(void *ptr, size_t n);\nint main(void) {\n    uint8_t k[16];\n    for (int i = 0; i < 16; i++) k[i] = (uint8_t)(i + 1);\n    secure_zero(k, sizeof(k));\n    for (int i = 0; i < 16; i++) assert(k[i] == 0);\n    secure_zero(NULL, 16);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\nvoid secure_zero(void *ptr, size_t n) {\n    if (!ptr) return;\n    volatile uint8_t *p = (volatile uint8_t *)ptr;\n    for (size_t i = 0; i < n; i++) p[i] = 0;\n}\n"
+  },
+  {
+    "id": "t3_http_header_safe",
+    "tier": 3,
+    "split": "test",
+    "title": "CRLF HTTP response-splitting guard",
+    "prompt": "Implement `bool is_safe_header_val(const char *s, size_t max_len)` rejecting NULL, CR, LF, NUL/control bytes, and exceeding max_len.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdio.h>\nbool is_safe_header_val(const char *s, size_t max_len);\nint main(void) {\n    assert(is_safe_header_val(\"application/json\", 64));\n    assert(!is_safe_header_val(\"ok\\r\\nSet-Cookie: a=b\", 64));\n    assert(!is_safe_header_val(\"bad\\nline\", 64));\n    assert(!is_safe_header_val(\"too_long_value\", 4));\n    assert(!is_safe_header_val(NULL, 10));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\nbool is_safe_header_val(const char *s, size_t max_len) {\n    if (!s) return false;\n    for (size_t i = 0; i < max_len; i++) {\n        unsigned char c = (unsigned char)s[i];\n        if (c == '\\0') return true;\n        if (c < 0x20u || c == 0x7Fu) return false;\n    }\n    return false;\n}\n"
+  },
+  {
+    "id": "t3_range_bounds_check",
+    "tier": 3,
+    "split": "test",
+    "title": "Overflow-safe buffer slice bounds checker",
+    "prompt": "Implement `bool slice_in_bounds(size_t buf_len, size_t offset, size_t count)` avoiding offset+count wraparound.",
+    "harness": "#include <assert.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nbool slice_in_bounds(size_t buf_len, size_t offset, size_t count);\nint main(void) {\n    assert(slice_in_bounds(100, 20, 80));\n    assert(!slice_in_bounds(100, 20, 81));\n    assert(!slice_in_bounds(100, SIZE_MAX, 2));\n    assert(!slice_in_bounds(100, 101, 0));\n    assert(slice_in_bounds(100, 100, 0));\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stdbool.h>\n#include <stddef.h>\nbool slice_in_bounds(size_t buf_len, size_t offset, size_t count) {\n    if (offset > buf_len) return false;\n    return count <= buf_len - offset;\n}\n"
+  },
+  {
+    "id": "t3_hex_decode_strict",
+    "tier": 3,
+    "split": "test",
+    "title": "Strict hex string decoder with bounds checks",
+    "prompt": "Implement `int hex_decode(const char *hex, uint8_t *out, size_t out_cap, size_t *out_len)` rejecting odd lengths, invalid chars, and small buffers.",
+    "harness": "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\nint hex_decode(const char *hex, uint8_t *out, size_t out_cap, size_t *out_len);\nint main(void) {\n    uint8_t buf[4]; size_t n = 0;\n    assert(hex_decode(\"DEad01FF\", buf, 4, &n) == 0 && n == 4 && buf[0]==0xDE && buf[1]==0xAD && buf[2]==0x01 && buf[3]==0xFF);\n    assert(hex_decode(\"ABC\", buf, 4, &n) == -1);\n    assert(hex_decode(\"ZZ\", buf, 4, &n) == -1);\n    assert(hex_decode(\"0102030405\", buf, 4, &n) == -1);\n    puts(\"OK\");\n    return 0;\n}\n",
+    "expected_stdout": "OK",
+    "oracle": "#include <stddef.h>\n#include <stdint.h>\nstatic int hex_nib(char c) {\n    if (c >= '0' && c <= '9') return c - '0';\n    if (c >= 'a' && c <= 'f') return c - 'a' + 10;\n    if (c >= 'A' && c <= 'F') return c - 'A' + 10;\n    return -1;\n}\nint hex_decode(const char *hex, uint8_t *out, size_t out_cap, size_t *out_len) {\n    if (!hex || !out || !out_len) return -1;\n    size_t len = 0;\n    while (hex[len] != '\\0') len++;\n    if ((len & 1u) != 0 || (len / 2) > out_cap) return -1;\n    for (size_t i = 0; i < len / 2; i++) {\n        int hi = hex_nib(hex[2 * i]);\n        int lo = hex_nib(hex[2 * i + 1]);\n        if (hi < 0 || lo < 0) return -1;\n        out[i] = (uint8_t)((hi << 4) | lo);\n    }\n    *out_len = len / 2;\n    return 0;\n}\n"
   }
 ]

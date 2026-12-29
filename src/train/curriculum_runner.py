@@ -16,6 +16,7 @@ Strict scientific progression rules:
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import math
 import os
@@ -134,12 +135,42 @@ def _write_json_atomic(path: Path, payload: dict[str, Any], retries: int = 20) -
         pass
 
 
+def _save_checkpoint_safe(torch_mod: Any, path: Path, payload: dict[str, Any], retries: int = 3) -> bool:
+    """Save PyTorch checkpoint safely without crashing on transient Windows RAM/commit spikes."""
+    for attempt in range(retries):
+        try:
+            gc.collect()
+            torch_mod.save(payload, path)
+            return True
+        except (RuntimeError, OSError) as exc:
+            if attempt + 1 < retries:
+                time.sleep(0.35 * (attempt + 1))
+                continue
+            # Fallback: save model weights without bulky optimizer state so progress is never lost
+            if "optimizer" in payload:
+                try:
+                    slim = {k: v for k, v in payload.items() if k != "optimizer"}
+                    torch_mod.save(slim, path)
+                    print(f"[warn] Saved slim checkpoint (no optimizer) to {path.name} after RAM error: {exc}", flush=True)
+                    return True
+                except (RuntimeError, OSError):
+                    pass
+            print(f"[warn] Skipped checkpoint write {path.name} after RAM error: {exc}", flush=True)
+            return False
+    return False
+
+
 def _stage_score_from_exam(exam: dict[str, Any], stage: int) -> float:
     bt = exam.get("by_tier", {}).get(str(stage))
     if bt and bt.get("total", 0) > 0:
         tier_mcq_pct = 100.0 * bt["passed"] / bt["total"]
-        # Blend current stage mastery (70%) + overall safety/compression score (30%)
-        return round(0.70 * tier_mcq_pct + 0.30 * float(exam["score_pct"]), 1)
+        # Stage 3 (final gate) requires full 4-tier + safety + compression mastery.
+        if stage >= 3:
+            return round(0.70 * tier_mcq_pct + 0.30 * float(exam["score_pct"]), 1)
+        # Stages 0-2: don't penalize a student for future tiers it hasn't unlocked yet!
+        bpb = float(exam.get("bpb", 8.0))
+        bpb_pct = 100.0 * max(0.0, min(1.0, (8.0 - bpb) / 7.0)) if math.isfinite(bpb) else 0.0
+        return round(0.85 * tier_mcq_pct + 0.15 * bpb_pct, 1)
     return float(exam["score_pct"])
 
 
@@ -319,8 +350,10 @@ def main() -> None:
             round_loss = 0.0
 
             for local_step in range(args.steps_per_round):
-                # Lower LR slightly during honors polish rounds for sharper convergence
-                peak_lr = args.max_lr * (0.5 if honors_used > 0 else 1.0)
+                # Smoothly decay peak LR across retry attempts (prevents bouncing out of good minima!)
+                attempt_decay = max(0.20, 0.85 ** ((attempt - 1) // 3))
+                honors_scale = 0.5 if honors_used > 0 else 1.0
+                peak_lr = args.max_lr * attempt_decay * honors_scale
                 lr = get_lr(local_step, args.steps_per_round, max_lr=peak_lr, schedule="wsd")
                 for pg in optimizer.param_groups:
                     pg["lr"] = lr
@@ -388,14 +421,22 @@ def main() -> None:
             stage_states[stage]["best_score"] = best_stage_score
 
             # Always save resumable latest checkpoint + exact stage/attempt progress!
-            torch.save(
-                {"config": cfg.to_dict(), "model": model.state_dict(), "optimizer": optimizer.state_dict(), "exam": exam},
+            _save_checkpoint_safe(
+                torch,
                 last_ckpt_path,
+                {"config": cfg.to_dict(), "model": model.state_dict(), "optimizer": optimizer.state_dict(), "exam": exam},
             )
             # High-water-mark checkpoint: NEVER let a worse round overwrite the top score!
             if exam["score_pct"] > best_overall:
                 best_overall = float(exam["score_pct"])
-                torch.save({"config": cfg.to_dict(), "model": model.state_dict(), "exam": exam}, best_ckpt_path)
+                _save_checkpoint_safe(
+                    torch,
+                    best_ckpt_path,
+                    {"config": cfg.to_dict(), "model": model.state_dict(), "exam": exam},
+                )
+            if device == "cuda":
+                torch.cuda.empty_cache()
+            gc.collect()
 
             decision = evaluate_stage_decision(stage_score, prev_scores, attempt, honors_used, gate)
             next_stage_save = stage + 1 if decision["unlocked_next"] else stage
@@ -433,7 +474,9 @@ def main() -> None:
             }) + "\n")
             metrics_file.flush()
 
-            print(f"[Stage {stage} · Attempt {attempt}] stage_score={stage_score:.1f}% overall={exam['score_pct']:.1f}% ({exam['grade']}) -> {decision['message']}")
+            bt_cur = exam.get("by_tier", {}).get(str(stage), {})
+            tier_tag = f"T{stage}={bt_cur.get('passed', 0)}/{bt_cur.get('total', 0)}" if bt_cur else f"T{stage}=—"
+            print(f"[Stage {stage} · Attempt {attempt}] {tier_tag} stage_score={stage_score:.1f}% overall={exam['score_pct']:.1f}% ({exam['grade']}) -> {decision['message']}", flush=True)
 
             if decision["regression_tiers"]:
                 # Boost replay on any tier that slipped below the gate

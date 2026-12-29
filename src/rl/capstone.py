@@ -180,13 +180,19 @@ bool parse_telemetry_frame(
 """
 
 
-def verify_capstone(code: str) -> dict:
-    res = verify_c_solution(code, CAPSTONE_HARNESS, expected_stdout="CAPSTONE_OK")
+def verify_capstone(code: str, allow_local_unsafe: bool = False) -> dict:
+    res = verify_c_solution(
+        code,
+        CAPSTONE_HARNESS,
+        expected_stdout="CAPSTONE_OK",
+        allow_local_unsafe=allow_local_unsafe,
+    )
     return {
         "title": CAPSTONE_TITLE,
         "passed": res.passed,
         "reward": res.reward,
         "stage": res.stage,
+        "sandbox": res.sandbox,
         "stderr": res.stderr[:1000],
     }
 
@@ -195,6 +201,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Verify the official Final-Year Capstone Project.")
     parser.add_argument("--oracle", action="store_true", help="Verify capstone harness using reference solution")
     parser.add_argument("--submission", help="Path to C file implementing the capstone")
+    parser.add_argument("--allow-local-unsafe", action="store_true", help="Allow bare-host execution when Docker/Podman is unavailable (trusted code only)")
     parser.add_argument("--save", default=str(ROOT / ".cache" / "capstone_latest.json"))
     args = parser.parse_args()
 
@@ -205,7 +212,7 @@ def main() -> None:
     else:
         raise SystemExit("Pass --oracle or --submission <file.c>")
 
-    report = verify_capstone(code)
+    report = verify_capstone(code, allow_local_unsafe=args.allow_local_unsafe)
     out = Path(args.save)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")

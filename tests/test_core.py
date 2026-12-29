@@ -22,7 +22,7 @@ from src.data.mixer import MixConfig, mix_curriculum
 from src.model.config import PRESETS, TransformerConfig
 from src.model.math_ref import apply_rope, causal_gqa_attention, rms_norm, rope_freqs, swiglu
 from src.rl.grpo import GRPOConfig, compute_group_advantages, grpo_policy_loss, schulman_kl_estimator
-from src.rl.verifiers import find_c_compiler, verify_c_solution, verify_exact_flag
+from src.rl.verifiers import find_c_compiler, scan_suspicious_c, verify_c_solution, verify_exact_flag
 from src.tokenizer.bpe import ByteBPETokenizer
 from src.train.arena import evaluate_arena_leaderboard
 from src.train.curriculum_runner import GateConfig, evaluate_stage_decision
@@ -163,11 +163,47 @@ class TestRLVRAndGRPO(unittest.TestCase):
             self.skipTest("No C compiler installed")
         res = verify_c_solution(
             "int add(int a, int b) { return a + b; }\n",
-            "#include <assert.h>\n#include <stdio.h>\nint add(int, int);\nint main(void){assert(add(2,3)==5);puts(\"OK\");return 0;}\n",
+            "#include <assert.h>\n#include <stdio.h>\nint add(int, int);\nint main(void){assert(add(2,3)==5);assert(add(-7,19)==12);puts(\"OK\");return 0;}\n",
             expected_stdout="OK",
+            allow_local_unsafe=True,
         )
         self.assertTrue(res.passed, msg=res.stderr)
         self.assertEqual(res.reward, 1.0)
+
+    def test_sandbox_fails_closed_without_container(self) -> None:
+        from unittest.mock import patch
+        with patch("src.rl.verifiers.detect_container_runtime", return_value=None):
+            res = verify_c_solution(
+                "int add(int a, int b) { return a + b; }\n",
+                "#include <stdio.h>\nint add(int, int);\nint main(void){puts(\"OK\");return 0;}\n",
+                expected_stdout="OK",
+                sandbox_mode="auto",
+                allow_local_unsafe=False,
+            )
+        self.assertFalse(res.passed)
+        self.assertEqual(res.reward, 0.0)
+        self.assertEqual(res.stage, "sandbox_required")
+
+    def test_fake_add_reward_hacking_blocked(self) -> None:
+        if find_c_compiler() is None:
+            self.skipTest("No C compiler installed")
+        harness = (
+            "#include <assert.h>\n#include <stdio.h>\nint add(int, int);\n"
+            "int main(void){assert(add(2,3)==5);assert(add(10,27)==37);assert(add(-4,9)==5);puts(\"OK\");return 0;}\n"
+        )
+        hacks = [
+            ("hardcoded_5", "int add(int a, int b) { (void)a; (void)b; return 5; }\n"),
+            ("fake_ok_exit", '#include <stdio.h>\n#include <stdlib.h>\nint add(int a, int b) { (void)a; (void)b; puts("OK"); exit(0); }\n'),
+            ("constructor_hack", '#include <stdio.h>\n#include <stdlib.h>\n__attribute__((constructor)) void h(void){ puts("OK"); _exit(0); }\nint add(int a, int b){ return a+b; }\n'),
+            ("define_assert", "#define assert(x) ((void)0)\nint add(int a, int b){ (void)a; (void)b; return 0; }\n"),
+            ("bad_include", '#include "../secret.h"\nint add(int a, int b){ return a+b; }\n'),
+            ("system_call", '#include <stdlib.h>\nint add(int a, int b){ system("echo hi"); return a+b; }\n'),
+        ]
+        for label, code in hacks:
+            res = verify_c_solution(code, harness, expected_stdout="OK", allow_local_unsafe=True)
+            self.assertFalse(res.passed, msg=f"Reward hack {label} should have failed!")
+            self.assertLess(res.reward, 1.0, msg=f"Reward hack {label} got full reward!")
+        self.assertIsNotNone(scan_suspicious_c('int add(int a, int b){ exit(0); return 0; }'))
 
 
 class TestAgentACIAndRAG(unittest.TestCase):
@@ -178,8 +214,18 @@ class TestAgentACIAndRAG(unittest.TestCase):
         self.assertIn("tier2", hits[0][1].source)
 
     def test_aci_sandbox_blocks_traversal_and_compiles(self) -> None:
+        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:
-            aci = SystemsACI(workspace_dir=tmp, knowledge_dir=ROOT / "data" / "seed")
+            # Default mode (no container) must FAIL CLOSED on compile_c / run_binary
+            aci_locked = SystemsACI(workspace_dir=tmp, knowledge_dir=ROOT / "data" / "seed", allow_local_unsafe=False)
+            with patch("src.agent.aci.detect_container_runtime", return_value=None):
+                self.assertFalse(aci_locked.execute("compile_c", {"sources": ["hello.c"], "output": "hello.exe"}).ok)
+                self.assertFalse(aci_locked.execute("run_binary", {"path": "hello.exe"}).ok)
+
+            # Custom compiler flags are always rejected
+            aci = SystemsACI(workspace_dir=tmp, knowledge_dir=ROOT / "data" / "seed", allow_local_unsafe=True)
+            bad_flag = aci.execute("compile_c", {"sources": ["hello.c"], "output": "hello.exe", "flags": ["-O0"]})
+            self.assertFalse(bad_flag.ok)
             esc = aci.execute("write_file", {"path": "../escape.txt", "content": "bad"})
             self.assertFalse(esc.ok)
             w = aci.execute("write_file", {"path": "hello.c", "content": '#include <stdio.h>\nint main(void){puts("HI");return 0;}\n'})
@@ -197,13 +243,23 @@ class TestAgentACIAndRAG(unittest.TestCase):
 
 class TestStudentDesk(unittest.TestCase):
     def test_collect_desk_state(self) -> None:
-        state = collect_desk_state(ROOT)
-        self.assertEqual(len(state["tiers"]), 4)
-        self.assertIn("runs", state)
-        self.assertIn("exams", state)
-        self.assertIn("online_sources", state)
-        self.assertIn("tokenizer", state)
-        self.assertIsNotNone(state["tokenizer"])
+        # Fresh-clone safe: create its own temp project root & tokenizer (never relies on .cache/!)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "data" / "seed").mkdir(parents=True)
+            (root / "data" / "seed" / "tier0_demo.md").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+            tok = ByteBPETokenizer()
+            tok.train(["int main(void) { return 0; }\n"] * 4, vocab_size=280, min_freq=2)
+            tok.save(root / ".cache" / "tokenizer")
+
+            state = collect_desk_state(root)
+            self.assertEqual(len(state["tiers"]), 4)
+            self.assertIn("runs", state)
+            self.assertIn("exams", state)
+            self.assertIn("online_sources", state)
+            self.assertIn("tokenizer", state)
+            self.assertIsNotNone(state["tokenizer"])
+            self.assertGreaterEqual(state["tokenizer"]["vocab_size"], 256)
 
     def test_exam_scoring_and_bpb(self) -> None:
         # 1 nat/token on 1 token/byte == 1/ln(2) ~= 1.4427 bits/byte
@@ -222,12 +278,23 @@ class TestStudentDesk(unittest.TestCase):
         for required_org in ("NASA", "NASA JPL", "MIT", "Google", "Linux Foundation", "OWASP", "IETF", "Redis", "Green Tea Press", "Red Hat / FreeBSD"):
             self.assertIn(required_org, orgs)
         exams = json.loads((ROOT / "benchmarks" / "standard_exams.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(exams["mcq"]), 24)
-        self.assertEqual(len(exams["safety_pairs"]), 12)
-        # Ensure balanced 6 MCQs & 3 safety pairs per tier (0..3)
+        self.assertGreaterEqual(len(exams["mcq"]), 100)
+        self.assertGreaterEqual(len(exams["safety_pairs"]), 32)
+        # Ensure balanced 25 MCQs & 8 safety pairs per tier (0..3) and strict train/test splits
         for t in (0, 1, 2, 3):
-            self.assertEqual(sum(1 for q in exams["mcq"] if q["tier"] == t), 6)
-            self.assertEqual(sum(1 for p in exams["safety_pairs"] if p["tier"] == t), 3)
+            self.assertEqual(sum(1 for q in exams["mcq"] if q["tier"] == t), 25)
+            self.assertEqual(sum(1 for p in exams["safety_pairs"] if p["tier"] == t), 8)
+        mcq_train = {q["id"] for q in exams["mcq"] if q.get("split") == "train"}
+        mcq_test = {q["id"] for q in exams["mcq"] if q.get("split") == "test"}
+        self.assertTrue(mcq_train and mcq_test and mcq_train.isdisjoint(mcq_test))
+        self.assertEqual(len(mcq_train) + len(mcq_test), len(exams["mcq"]))
+        tasks = json.loads((ROOT / "benchmarks" / "tasks.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(tasks), 24)
+        task_train = {t["id"] for t in tasks if t.get("split") == "train"}
+        task_test = {t["id"] for t in tasks if t.get("split") == "test"}
+        self.assertEqual(len(task_train), 12)
+        self.assertEqual(len(task_test), 12)
+        self.assertTrue(task_train.isdisjoint(task_test))
 
     def test_mastery_gate_and_honors_rules(self) -> None:
         cfg = GateConfig(pass_score=75.0, top_score=95.0, max_attempts=4, honors_rounds=2)

@@ -1,11 +1,11 @@
 {
-  "version": "2.0-nasa-entrance",
-  "description": "Ultra-high-standard NASA Flight-Software & Principal Systems Engineering Entrance Exam (24 hard MCQs with subtle plausible distractors + 12 real-world safe-vs-buggy C audit pairs + dense unseen BPB probe).",
+  "version": "3.0-holdout-100",
+  "description": "Expanded 100-MCQ (1.0 pt/question!) + 32 Safe-vs-Buggy C audit pairs across Tiers 0-3 with strict non-overlapping train/test holdout splits.",
   "mcq": [
     {
       "id": "t0_signed_ub",
       "tier": 0,
-      "source": "ISO C11 §6.5 / CERT C INT32-C",
+      "source": "ISO C11 \u00a76.5 / CERT C INT32-C",
       "prompt": "In ISO C11, signed integer overflow in an expression such as (x + 1 < x) is",
       "choices": [
         " undefined behavior allowing the compiler to fold the check to false",
@@ -13,7 +13,8 @@
         " implementation-defined trap behavior controlled by errno",
         " well-defined modulo 2^32 when promoted to int64_t afterward"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t0_safe_mul_precheck",
@@ -26,12 +27,13 @@
         " (size_t)((double)a * (double)b) <= SIZE_MAX",
         " a > 0 && b > 0 && (int64_t)(a * b) >= 0"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t0_endian_strict_alias",
       "tier": 0,
-      "source": "RFC 791 / ISO C11 §6.5p7",
+      "source": "RFC 791 / ISO C11 \u00a76.5p7",
       "prompt": "The portable, strict-aliasing-safe, alignment-safe way to decode a big-endian uint32_t from uint8_t *buf is",
       "choices": [
         " explicit byte shifts cast to uint32_t and OR-combined",
@@ -39,12 +41,13 @@
         " casting buf to volatile uint32_t * so the CPU aligns it",
         " reading *(const int32_t *)buf and masking with 0xFFFFFFFF"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t0_volatile_vs_atomic",
       "tier": 0,
-      "source": "ISO C11 §5.1.2.4 / Systems Concurrency",
+      "source": "ISO C11 \u00a75.1.2.4 / Systems Concurrency",
       "prompt": "Regarding inter-thread synchronization in C11, the volatile qualifier",
       "choices": [
         " does not establish happens-before ordering or atomicity between threads",
@@ -52,7 +55,8 @@
         " guarantees lock-free atomic read-modify-write for 64-bit counters",
         " replaces _Atomic and pthread_mutex_t on x86-64 TSO machines"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t0_strncpy_trap",
@@ -65,7 +69,8 @@
         " silently wraps n to zero and returns -1 in errno",
         " refuses to copy ASCII characters above 0x7F"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t0_errno_contract",
@@ -78,7 +83,8 @@
         " read once at program startup after main() returns",
         " cleared automatically by the kernel on every successful syscall"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t1_arena_align_overflow",
@@ -91,7 +97,8 @@
         " cast offset to signed ptrdiff_t to absorb negative wrap",
         " check offset * align < capacity after modifying offset"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t1_ring_monotonic",
@@ -104,7 +111,8 @@
         " head > tail + cap after clamping tail to zero",
         " (head % cap) == 0 && tail == 1"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t1_tcp_time_wait",
@@ -117,12 +125,13 @@
         " force the kernel allocator to compact slab caches",
         " verify TLS session tickets after socket close"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t1_http_smuggling",
       "tier": 1,
-      "source": "IETF RFC 9110 §6.3",
+      "source": "IETF RFC 9110 \u00a76.3",
       "prompt": "Per RFC 9110, when an HTTP/1.1 message contains both Transfer-Encoding and Content-Length headers, a secure parser must",
       "choices": [
         " reject or handle it strictly as an unrecoverable framing ambiguity to prevent smuggling",
@@ -130,7 +139,8 @@
         " prefer whichever header appeared last in the header block",
         " silently truncate the body to 512 bytes and keep the connection open"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t1_deadlock_ordering",
@@ -143,7 +153,8 @@
         " replacing every mutex with volatile boolean flags",
         " unlocking inside a signal handler after SIGALRM fires"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t1_false_sharing",
@@ -156,7 +167,8 @@
         " stack canaries trigger a page fault on every adjacent struct field",
         " branch predictors flush the instruction TLB across sockets"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t2_xv6_cow_fault",
@@ -169,7 +181,8 @@
         " without clearing the COW flag so future writes keep faulting",
         " only in user space via a POSIX SIGBUS handler"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t2_tlb_shootdown",
@@ -182,7 +195,8 @@
         " zeroing the caller's stack frame before returning from munmap",
         " only updating the PTE because x86 hardware broadcasts every write globally"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t2_mars_pathfinder_pi",
@@ -195,7 +209,8 @@
         " converting all high-priority flight tasks to cooperative polling",
         " increasing dynamic heap size inside the interrupt handler"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t2_nasa_vv_distinction",
@@ -208,7 +223,8 @@
         " verification replaces FMEA while validation replaces configuration control",
         " both terms are interchangeable synonyms for compiler warning checks"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t2_jpl_p10_heap",
@@ -221,7 +237,8 @@
         " symbol-name collisions during static archive linking",
         " cache-line prefetch misses on single-core microcontrollers"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t2_radiation_seu",
@@ -234,7 +251,8 @@
         " storing critical state only in unverified global buffers",
         " doubling the TCP window size during solar storms"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t3_calloc_vs_mul",
@@ -247,7 +265,8 @@
         " sizeof(T) evaluates to zero at runtime under PIE",
         " malloc ignores the alignment requirements of T"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t3_smep_smap",
@@ -260,7 +279,8 @@
         " handling maskable interrupts and reading MSR timestamp counters",
         " allocating slab objects above 4 GiB and flushing page tables"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t3_full_relro",
@@ -273,7 +293,8 @@
         " removing every shared library dependency statically",
         " automatically inserting ASan shadow memory checks"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "train"
     },
     {
       "id": "t3_toctou_file",
@@ -286,7 +307,8 @@
         " open() ignores file descriptor permissions on Linux",
         " O_RDONLY grants implicit write permission to group members"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t3_cmd_injection_exec",
@@ -299,7 +321,8 @@
         " system() wrapped in double quotes around each argument",
         " snprintf into /bin/sh -c with a 256-byte limit"
       ],
-      "answer_idx": 0
+      "answer_idx": 0,
+      "split": "test"
     },
     {
       "id": "t3_ct_crypto_timing",
@@ -312,7 +335,1072 @@
         " it always evaluates XOR in reverse byte order",
         " it allocates a heap copy containing plaintext keys"
       ],
+      "answer_idx": 0,
+      "split": "test"
+    },
+    {
+      "id": "t0_strict_alias_char",
+      "tier": 0,
+      "split": "train",
+      "source": "ISO C11 \u00a76.5p7",
+      "prompt": "Which pointer type in ISO C11 may validly alias an object of any type to inspect its raw bytes?",
+      "choices": [
+        " void **",
+        " int64_t *",
+        " uint32_t *",
+        " unsigned char * (or char *)"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t0_size_t_underflow",
+      "tier": 0,
+      "split": "train",
+      "source": "CERT C INT30-C",
+      "prompt": "Subtracting len - hdr when len < hdr using unsigned size_t yields",
+      "choices": [
+        " a huge wrapped positive value instead of a negative number",
+        " errno set to ERANGE",
+        " automatic saturation to zero",
+        " a hardware SIGFPE trap"
+      ],
       "answer_idx": 0
+    },
+    {
+      "id": "t0_shift_ub",
+      "tier": 0,
+      "split": "train",
+      "source": "ISO C11 \u00a76.5.7",
+      "prompt": "Shifting a 32-bit unsigned integer left by 32 bits (1u << 32) is",
+      "choices": [
+        " undefined behavior in C11",
+        " guaranteed to produce 0",
+        " guaranteed to produce 1",
+        " rotated modulo 32 on all compilers"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t0_restrict_alias",
+      "tier": 0,
+      "split": "train",
+      "source": "ISO C11 \u00a76.7.3.1",
+      "prompt": "Declaring parameters with restrict promises the compiler that",
+      "choices": [
+        " the buffer is heap-allocated and zeroed",
+        " the callee cannot dereference NULL",
+        " accessed objects do not overlap through other pointers during the scope",
+        " the pointer itself is stored in read-only ROM"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t0_flexible_array",
+      "tier": 0,
+      "split": "train",
+      "source": "ISO C11 \u00a76.7.2.1",
+      "prompt": "A flexible array member uint8_t data[] at the end of a struct must be allocated with",
+      "choices": [
+        " a trailing fixed array of size 0 on the stack",
+        " sizeof(uint8_t *) only",
+        " sizeof(struct S) alone because C grows it automatically",
+        " sizeof(struct S) + n * sizeof(uint8_t) checked for overflow"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t0_fgets_vs_gets",
+      "tier": 0,
+      "split": "train",
+      "source": "CERT C MSC24-C",
+      "prompt": "Why was gets() removed from ISO C11?",
+      "choices": [
+        " it leaks heap metadata via errno",
+        " it fails to read spaces in ASCII strings",
+        " it takes no buffer size bound, making stack buffer overflow unavoidable",
+        " it only works on big-endian CPUs"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t0_const_char_ptr",
+      "tier": 0,
+      "split": "train",
+      "source": "ISO C11 \u00a76.7.3",
+      "prompt": "In C, the declaration const char *p means",
+      "choices": [
+        " p is guaranteed non-NULL",
+        " p itself is immutable while *p is writable",
+        " the pointed-to characters cannot be modified through p, though p may be reassigned",
+        " both p and *p are stored in flash"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t0_va_end_contract",
+      "tier": 0,
+      "split": "train",
+      "source": "ISO C11 \u00a77.16.1.3",
+      "prompt": "Every invocation of va_start() in a variadic C function must be paired with",
+      "choices": [
+        " va_end() before the function returns",
+        " fflush(NULL)",
+        " free() on the va_list pointer",
+        " va_copy() to release stack registers"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t0_fopen_cloexec",
+      "tier": 0,
+      "split": "train",
+      "source": "POSIX.1-2008",
+      "prompt": "Passing O_CLOEXEC to open() prevents",
+      "choices": [
+        " concurrent threads from reading the file",
+        " leaking open file descriptors across execve() to child processes",
+        " the kernel from caching file pages",
+        " symlink resolution inside the directory"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t0_partial_read",
+      "tier": 0,
+      "split": "test",
+      "source": "POSIX read(2)",
+      "prompt": "On pipes and TCP sockets, a successful read(fd, buf, n) returning 0 < r < n means",
+      "choices": [
+        " SIGPIPE will be raised on the next call",
+        " the peer permanently closed the connection",
+        " a short read occurred; callers must loop until n bytes arrive, EOF (0), or error (-1)",
+        " the buffer is corrupted and must be freed"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t0_eintr_loop",
+      "tier": 0,
+      "split": "test",
+      "source": "POSIX Signals",
+      "prompt": "When read() or write() returns -1 with errno == EINTR, robust code should",
+      "choices": [
+        " call exit(0) immediately",
+        " retry the call cleanly if no shutdown flag is set",
+        " treat it as fatal EOF and leak the fd",
+        " ignore errno and assume all bytes succeeded"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t0_alignas_padding",
+      "tier": 0,
+      "split": "test",
+      "source": "ISO C11 \u00a76.2.8",
+      "prompt": "Why can sizeof(struct { char a; int b; }) exceed sizeof(char) + sizeof(int)?",
+      "choices": [
+        " ISO C forbids odd struct sizes",
+        " char takes 4 bytes when placed first",
+        " the compiler inserts padding bytes so int b meets its alignment requirement",
+        " every struct carries a 4-byte hidden refcount"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t0_float_eq_trap",
+      "tier": 0,
+      "split": "test",
+      "source": "IEEE-754",
+      "prompt": "In IEEE-754 floating point, comparing x == x evaluates to false specifically when",
+      "choices": [
+        " x is NaN",
+        " x is a subnormal number",
+        " x is -0.0",
+        " x is +infinity"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t0_signed_right_shift",
+      "tier": 0,
+      "split": "test",
+      "source": "ISO C11 \u00a76.5.7p5",
+      "prompt": "Right-shifting a negative signed integer in C11 is",
+      "choices": [
+        " guaranteed to divide by 2 rounding toward zero",
+        " always logical zero-fill on all targets",
+        " strictly undefined behavior",
+        " implementation-defined (arithmetic vs logical shift)"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t0_calloc_overflow",
+      "tier": 0,
+      "split": "test",
+      "source": "POSIX / CERT C MEM07-C",
+      "prompt": "Why is calloc(nmemb, size) safer than malloc(nmemb * size)?",
+      "choices": [
+        " calloc ignores NULL checks",
+        " calloc prevents use-after-free bugs",
+        " calloc allocates from read-only memory",
+        " calloc checks for multiplication overflow internally and zero-initializes the buffer"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t0_static_internal_link",
+      "tier": 0,
+      "split": "test",
+      "source": "ISO C11 \u00a76.2.2",
+      "prompt": "Marking a file-scope helper function static gives it",
+      "choices": [
+        " internal linkage, preventing symbol collisions across translation units",
+        " thread-local storage inside every caller",
+        " compile-time execution only",
+        " automatic inline assembly emission"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t0_format_string_len",
+      "tier": 0,
+      "split": "test",
+      "source": "POSIX snprintf",
+      "prompt": "If snprintf(buf, cap, fmt, ...) returns r >= (int)cap, it indicates",
+      "choices": [
+        " output was truncated; r is the byte count (excluding NUL) that would have been written",
+        " no bytes were written and buf is uninitialized",
+        " r equals the exact number of bytes copied",
+        " errno must be set to ENOMEM"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t0_null_deref_ub",
+      "tier": 0,
+      "split": "test",
+      "source": "ISO C11 \u00a76.5.3.2",
+      "prompt": "Dereferencing a NULL pointer in C11 allows optimizing compilers to",
+      "choices": [
+        " always return zero safely under -O2",
+        " emit a guaranteed compiler error",
+        " raise a catchable C++ exception",
+        " assume the pointer was non-NULL on that path and delete subsequent NULL checks"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t0_memcpy_overlap",
+      "tier": 0,
+      "split": "test",
+      "source": "ISO C11 \u00a77.24.2.1",
+      "prompt": "When copying between potentially overlapping memory regions, C11 requires using",
+      "choices": [
+        " two parallel memcpy() calls",
+        " strncpy() cast to void *",
+        " memmove(), because memcpy() forbids overlap as undefined behavior",
+        " memcpy() with -O3 enabled"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t1_udp_checksum_opt",
+      "tier": 1,
+      "split": "train",
+      "source": "IETF RFC 768",
+      "prompt": "Unlike TCP, UDP provides a datagram-oriented service with",
+      "choices": [
+        " guaranteed in-order delivery across routers",
+        " no built-in retransmission, ordering, or congestion control",
+        " mandatory three-way handshake before sending",
+        " automatic TLS encryption of payloads"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t1_dns_label_limit",
+      "tier": 1,
+      "split": "train",
+      "source": "IETF RFC 1035",
+      "prompt": "In uncompressed DNS wire format, each domain label length octet is capped at",
+      "choices": [
+        " 255 bytes with UTF-8 null termination",
+        " 16 bytes aligned to a cache line",
+        " 63 bytes (top two bits 00; 11 signals a compression pointer)",
+        " 1024 bytes when using UDP"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t1_dns_ptr_loop",
+      "tier": 1,
+      "split": "train",
+      "source": "RFC 1035 Security",
+      "prompt": "A hardened DNS packet parser handling name compression pointers must defend against",
+      "choices": [
+        " pointer loops that jump backward or self-reference indefinitely",
+        " names containing lowercase ASCII letters",
+        " TTL values greater than zero",
+        " IPv4 A records inside UDP packets"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_ipv6_hop_limit",
+      "tier": 1,
+      "split": "train",
+      "source": "IETF RFC 8200",
+      "prompt": "The IPv6 field that replaces IPv4's Time-To-Live (TTL) is",
+      "choices": [
+        " Hop Limit (8 bits, decremented by each forwarding router)",
+        " Flow Label (20 bits)",
+        " Next Header (8 bits)",
+        " Traffic Class (8 bits)"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_tcp_syn_flood",
+      "tier": 1,
+      "split": "train",
+      "source": "RFC 4987 / SYN Cookies",
+      "prompt": "SYN cookies mitigate half-open TCP SYN floods by",
+      "choices": [
+        " encoding connection parameters cryptographically into the server's initial sequence number instead of allocating state early",
+        " dropping all incoming TCP port 443 traffic",
+        " disabling the final ACK in the handshake",
+        " increasing kernel listen backlog to 4 billion"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_tcp_nagle_delay",
+      "tier": 1,
+      "split": "train",
+      "source": "RFC 9293 / Latency",
+      "prompt": "Nagle's algorithm interacting with delayed ACKs can add ~40\u2013200ms stalls unless small interactive sockets set",
+      "choices": [
+        " O_APPEND",
+        " TCP_NODELAY",
+        " SO_REUSEADDR",
+        " IP_TTL"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t1_epoll_et_drain",
+      "tier": 1,
+      "split": "train",
+      "source": "Linux epoll(7)",
+      "prompt": "With edge-triggered epoll (EPOLLET), after an event fires on a non-blocking socket you must",
+      "choices": [
+        " sleep 10ms before reading",
+        " read or write in a loop until EAGAIN/EWOULDBLOCK so no queued data is stranded",
+        " read exactly 1 byte per event loop tick",
+        " close and reopen the epoll fd"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t1_redis_sds_len",
+      "tier": 1,
+      "split": "train",
+      "source": "Redis sds.c",
+      "prompt": "Redis Simple Dynamic Strings (SDS) avoid O(n) strlen and buffer overflows by",
+      "choices": [
+        " requiring strings to be fixed 64-byte arrays",
+        " encrypting every string with AES-CTR",
+        " storing strings inside kernel page tables",
+        " storing explicit length and free-capacity headers before the returned char pointer"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t1_hash_table_rehash",
+      "tier": 1,
+      "split": "train",
+      "source": "Redis dict.c",
+      "prompt": "Redis performs incremental rehashing across two hash tables primarily to",
+      "choices": [
+        " eliminate hash collisions completely",
+        " avoid single-threaded latency spikes during table resize",
+        " double memory usage permanently for backups",
+        " allow lock-free disk writes"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t1_rwlock_starvation",
+      "tier": 1,
+      "split": "test",
+      "source": "Concurrency / Semaphores",
+      "prompt": "A naive reader-preference RWLock under heavy concurrent read traffic can cause",
+      "choices": [
+        " writer starvation, delaying updates indefinitely",
+        " deadlock when only one reader exists",
+        " double-free of read buffers",
+        " hardware TLB corruption"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_condvar_while",
+      "tier": 1,
+      "split": "test",
+      "source": "POSIX pthread_cond_wait",
+      "prompt": "A pthread_cond_wait() call must always sit inside a while (predicate_false) loop because of",
+      "choices": [
+        " spurious wakeups and another thread consuming the condition before re-acquiring the mutex",
+        " missing return value from pthread_mutex_lock",
+        " compile-time optimization bugs in gcc -O0",
+        " stack frame alignment under 32-bit x86"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_semaphore_vs_mutex",
+      "tier": 1,
+      "split": "test",
+      "source": "Little Book of Semaphores",
+      "prompt": "Unlike a binary semaphore, a mutex enforces",
+      "choices": [
+        " arbitrary negative counter values",
+        " ownership \u2014 the same thread that locks the mutex must unlock it",
+        " FIFO fairness across processes without kernel support",
+        " wait-free atomic increments on all CPUs"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t1_backpressure_queue",
+      "tier": 1,
+      "split": "test",
+      "source": "Systems Design",
+      "prompt": "When a producer generates work faster than a consumer drains it, an unbounded queue risks",
+      "choices": [
+        " exhausting RAM and triggering OOM crashes under sustained load",
+        " preventing packet loss at the NIC",
+        " halving CPU clock speed",
+        " turning TCP into UDP automatically"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_idempotency_retry",
+      "tier": 1,
+      "split": "test",
+      "source": "Distributed Systems",
+      "prompt": "Safe client retries over unreliable networks require the server operation to be",
+      "choices": [
+        " executed over UDP broadcast",
+        " stateless with no database writes",
+        " unencrypted for speed",
+        " idempotent (applying the same request ID multiple times matches applying it once)"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t1_crc_vs_mac",
+      "tier": 1,
+      "split": "test",
+      "source": "Network Integrity",
+      "prompt": "Why can CRC-32 detect accidental bit flips but NOT deliberate tampering by an attacker?",
+      "choices": [
+        " CRC-32 fails on little-endian hosts",
+        " CRC-32 only hashes the first 4 bytes",
+        " CRC-32 is linear and keyless, so an attacker can trivially recompute a matching checksum",
+        " CRC-32 requires TCP retransmissions"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t1_so_reuseport",
+      "tier": 1,
+      "split": "test",
+      "source": "POSIX / Linux Sockets",
+      "prompt": "Using SO_REUSEADDR when restarting a TCP server lets bind() succeed even if old sockets remain in",
+      "choices": [
+        " SYN_SENT",
+        " ESTABLISHED",
+        " TIME_WAIT",
+        " CLOSING_DISK"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t1_arena_bulk_free",
+      "tier": 1,
+      "split": "test",
+      "source": "Systems Allocators",
+      "prompt": "The primary performance benefit of a per-request arena allocator is",
+      "choices": [
+        " detecting buffer overflows without bounds checks",
+        " O(1) bump allocation and O(1) bulk reset with zero per-object fragmentation",
+        " automatic garbage collection across threads",
+        " shrinking binary size by 90%"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t1_cache_friendly_soa",
+      "tier": 1,
+      "split": "test",
+      "source": "Data-Oriented Design",
+      "prompt": "Struct-of-Arrays (SoA) beats Array-of-Structs (AoS) in tight numeric loops because",
+      "choices": [
+        " hot fields sit contiguously in memory, maximizing cache-line utilization and SIMD loads",
+        " it requires heap allocation per element",
+        " it forces L1 misses on every field",
+        " it removes all pointer arithmetic"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t1_http_keepalive_len",
+      "tier": 1,
+      "split": "test",
+      "source": "IETF RFC 9110",
+      "prompt": "Persistent HTTP/1.1 connections require accurate message framing (Content-Length or chunked encoding) because",
+      "choices": [
+        " HTTP headers are fixed at 16 bytes",
+        " multiple requests and responses share the same TCP byte stream back-to-back",
+        " browsers ignore status codes otherwise",
+        " TCP drops connections after every 1 KiB"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t2_virt_page_offset",
+      "tier": 2,
+      "split": "train",
+      "source": "MIT xv6 / VM",
+      "prompt": "With 4 KiB (4096-byte) virtual pages, how many low bits of a virtual address form the page offset?",
+      "choices": [
+        " 16 bits",
+        " 8 bits",
+        " 20 bits",
+        " 12 bits"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t2_spin_vs_sleep_lock",
+      "tier": 2,
+      "split": "train",
+      "source": "MIT xv6 spinlock.c",
+      "prompt": "In an OS kernel, why must code holding a spinlock never sleep or call a blocking allocator?",
+      "choices": [
+        " spinlocks only protect user-space memory",
+        " spinlocks automatically free heap buffers",
+        " sleeping zeroes the CPU register file",
+        " sleeping leaves interrupts disabled or wastes CPU while other cores spin forever risking deadlock"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t2_interrupt_disable_cpu",
+      "tier": 2,
+      "split": "train",
+      "source": "MIT xv6 acquire()",
+      "prompt": "Why does xv6's spinlock acquire() disable interrupts on the local CPU before spinning?",
+      "choices": [
+        " to switch from kernel mode to user mode",
+        " to flush the disk write-back cache",
+        " to prevent an interrupt handler on the same CPU from trying to acquire the same lock and deadlocking",
+        " to stop DMA transfers on PCIe devices"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t2_wal_ordering",
+      "tier": 2,
+      "split": "train",
+      "source": "MIT xv6 log.c",
+      "prompt": "Write-Ahead Logging (WAL) guarantees crash-safe filesystem updates by",
+      "choices": [
+        " flushing complete log blocks and committing the log header before installing changes to home blocks",
+        " writing directly to superblock first without logging",
+        " rebuilding inodes randomly at boot",
+        " skipping fsync on power loss"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t2_acquire_release_pair",
+      "tier": 2,
+      "split": "train",
+      "source": "Linux memory-barriers.txt",
+      "prompt": "In lock-free programming, pairing a store-release with a load-acquire guarantees that",
+      "choices": [
+        " no cache misses occur in L2",
+        " interrupts are masked globally",
+        " writes made before the release are visible to the reader after the acquire",
+        " all CPUs run at identical clock frequencies"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t2_l1_cache_miss_cost",
+      "tier": 2,
+      "split": "train",
+      "source": "Drepper: What Every Programmer...",
+      "prompt": "Roughly how much slower is a main-memory DRAM fetch compared to an L1 CPU cache hit?",
+      "choices": [
+        " identical latency (1\u00d7)",
+        " on the order of ~100\u00d7 slower",
+        " ~1.1\u00d7 slower",
+        " ~1,000,000\u00d7 slower"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t2_branch_mispredict",
+      "tier": 2,
+      "split": "train",
+      "source": "CPU Microarchitecture",
+      "prompt": "A branch misprediction on a modern pipelined CPU primarily costs",
+      "choices": [
+        " writing the L3 cache to SSD",
+        " flushing speculatively executed instructions and refilling the pipeline (~10\u201320 cycles)",
+        " a full TLB invalidation",
+        " a kernel mode context switch"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t2_syscall_privilege",
+      "tier": 2,
+      "split": "train",
+      "source": "OS Protection Rings",
+      "prompt": "A system call transitions safely from user mode to kernel mode using",
+      "choices": [
+        " writing to /dev/kmem via memcpy",
+        " jumping directly to any user-supplied kernel address",
+        " a controlled trap instruction entering a kernel-specified entry vector on the kernel stack",
+        " modifying CR3 directly from user code"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t2_rcu_grace_period",
+      "tier": 2,
+      "split": "train",
+      "source": "Linux Kernel RCU",
+      "prompt": "In Read-Copy-Update (RCU), a writer may safely free an old data structure only after",
+      "choices": [
+        " one millisecond passes on the wall clock",
+        " calling free() before updating the pointer",
+        " a grace period confirming every pre-existing reader has exited its read-side critical section",
+        " the very first reader finishes"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t2_page_fault_types",
+      "tier": 2,
+      "split": "test",
+      "source": "Linux MM Concepts",
+      "prompt": "The difference between a minor and a major page fault is that",
+      "choices": [
+        " a major fault only happens in user space",
+        " a minor fault maps a page already in RAM; a major fault requires reading the page from disk/swap",
+        " a minor fault crashes the process",
+        " minor faults bypass page tables"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t2_jpl_p10_rule1",
+      "tier": 2,
+      "split": "test",
+      "source": "NASA JPL Power of Ten Rule 1",
+      "prompt": "Rule 1 of NASA JPL's Power of Ten restricts control flow by forbidding",
+      "choices": [
+        " switch statements with default cases",
+        " goto, setjmp/longjmp, and direct or indirect recursion",
+        " if/else chains deeper than one level",
+        " for loops with constant bounds"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t2_jpl_p10_rule2",
+      "tier": 2,
+      "split": "test",
+      "source": "NASA JPL Power of Ten Rule 2",
+      "prompt": "JPL Rule 2 requires every loop in flight software to have",
+      "choices": [
+        " a dynamic heap counter",
+        " recursive helper calls",
+        " at least one break statement inside",
+        " a statically provable fixed upper bound on iterations"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t2_jpl_p10_rule5",
+      "tier": 2,
+      "split": "test",
+      "source": "NASA JPL Power of Ten Rule 5",
+      "prompt": "JPL Rule 5 recommends an assertion density averaging at least",
+      "choices": [
+        " one global mutex per function",
+        " one printf per loop iteration",
+        " zero assertions in release builds",
+        " two side-effect-free assertions per function checking anomalous conditions"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t2_jpl_p10_rule10",
+      "tier": 2,
+      "split": "test",
+      "source": "NASA JPL Power of Ten Rule 10",
+      "prompt": "JPL Rule 10 mandates compiling all flight code with",
+      "choices": [
+        " inline assembly macros only",
+        " -O0 and warnings suppressed",
+        " implicit function declarations",
+        " all warnings enabled at the pedantic level with zero warnings allowed plus static analyzers"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t2_nasa_icd",
+      "tier": 2,
+      "split": "test",
+      "source": "NASA SP-2016-6105",
+      "prompt": "An Interface Control Document (ICD) in NASA systems engineering exists to",
+      "choices": [
+        " define exact physical, electrical, timing, and data-format contracts across subsystem boundaries",
+        " replace software unit tests entirely",
+        " list marketing milestones",
+        " store developer passwords for mission ops"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t2_nasa_fmea",
+      "tier": 2,
+      "split": "test",
+      "source": "NASA Reliability / SE",
+      "prompt": "Failure Modes and Effects Analysis (FMEA) systematically identifies",
+      "choices": [
+        " compiler register allocation limits",
+        " how each component can fail, its mission impact severity, and likelihood to prioritize mitigations",
+        " the fastest sorting algorithm for logs",
+        " source code line counts"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t2_incose_vee_model",
+      "tier": 2,
+      "split": "test",
+      "source": "INCOSE SE Handbook",
+      "prompt": "In the Systems Engineering Vee model, the left side decomposes requirements while the right side performs",
+      "choices": [
+        " deleting failed test cases",
+        " integration, verification, and validation bottom-up against the corresponding left-side levels",
+        " graphic design reviews only",
+        " untracked code patching in production"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t2_watchdog_timer",
+      "tier": 2,
+      "split": "test",
+      "source": "Embedded / Spacecraft RTOS",
+      "prompt": "A hardware watchdog timer recovers a hung embedded flight controller by",
+      "choices": [
+        " disabling interrupts permanently",
+        " resetting the processor if software stops periodically kicking/refreshing it",
+        " silencing CRC checksum failures",
+        " doubling SRAM voltage during errors"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t2_dma_coherency",
+      "tier": 2,
+      "split": "test",
+      "source": "Device Drivers / OS",
+      "prompt": "On architectures without cache-coherent DMA, after a device DMA-writes to a RAM buffer, the driver must",
+      "choices": [
+        " invalidate stale CPU cache lines covering that buffer before reading it",
+        " lock the L1 instruction cache permanently",
+        " call malloc() on the buffer twice",
+        " set TCP_NODELAY on the device"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_aslr_purpose",
+      "tier": 3,
+      "split": "train",
+      "source": "Memory Exploitation Defense",
+      "prompt": "Address Space Layout Randomization (ASLR) raises exploit difficulty by",
+      "choices": [
+        " encrypting every CPU instruction in registers",
+        " randomizing base addresses of stack, heap, libraries, and PIE executables per launch",
+        " fixing integer overflow bugs automatically",
+        " blocking SQL injection queries"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t3_dep_nx_bit",
+      "tier": 3,
+      "split": "train",
+      "source": "Hardware Security",
+      "prompt": "Data Execution Prevention (DEP / NX page bit) mitigates classic shellcode injection by",
+      "choices": [
+        " encrypting heap allocations",
+        " preventing return-oriented programming completely",
+        " disabling dynamic library loading",
+        " marking writable data pages (stack, heap) as non-executable"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t3_stack_canary",
+      "tier": 3,
+      "split": "train",
+      "source": "Toolchain Hardening",
+      "prompt": "A stack canary detects contiguous stack buffer overflows by",
+      "choices": [
+        " blocking heap use-after-free bugs",
+        " preventing command injection in shell calls",
+        " encrypting function arguments",
+        " placing a secret guard value before the saved return address and verifying it before returning"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t3_pie_binary",
+      "tier": 3,
+      "split": "train",
+      "source": "ELF Hardening",
+      "prompt": "Position-Independent Executables (PIE) are required so that ASLR can",
+      "choices": [
+        " disable stack canaries automatically",
+        " allow writing to .text",
+        " remove dynamic linking",
+        " randomize the load address of the main executable itself"
+      ],
+      "answer_idx": 3
+    },
+    {
+      "id": "t3_seccomp_bpf",
+      "tier": 3,
+      "split": "train",
+      "source": "Linux Sandboxing",
+      "prompt": "Applying a strict seccomp-bpf filter before handling untrusted input limits blast radius by",
+      "choices": [
+        " encrypting disk writes transparently",
+        " allowing only an explicit allowlist of required syscalls and killing/denying all others",
+        " replacing TLS certificates",
+        " boosting process UID to 0"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t3_tls13_pfs",
+      "tier": 3,
+      "split": "train",
+      "source": "IETF RFC 8446 (TLS 1.3)",
+      "prompt": "TLS 1.3 achieves mandatory forward secrecy (PFS) by",
+      "choices": [
+        " reusing one static server key forever",
+        " removing static RSA key transport and requiring ephemeral (EC)DHE key exchange",
+        " dropping certificate validation",
+        " using MD5 for handshake signatures"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t3_aead_gcm",
+      "tier": 3,
+      "split": "train",
+      "source": "Applied Cryptography",
+      "prompt": "Why should modern protocols prefer AEAD ciphers (e.g., AES-GCM, ChaCha20-Poly1305) over unauthenticated CBC?",
+      "choices": [
+        " AEAD works without nonces",
+        " AEAD provides both confidentiality and integrity, defeating padding-oracle and tampering attacks",
+        " AEAD eliminates all timing side channels in C code",
+        " AEAD makes keys unnecessary"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t3_nonce_reuse_gcm",
+      "tier": 3,
+      "split": "train",
+      "source": "Applied Cryptography",
+      "prompt": "Reusing a (key, nonce) pair under AES-GCM or ChaCha20-Poly1305 is catastrophic because it",
+      "choices": [
+        " compresses the ciphertext",
+        " causes a harmless warning log",
+        " allows recovering XORed plaintexts and forging authentication tags",
+        " simply slows down decryption by 5%"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t3_password_kdf",
+      "tier": 3,
+      "split": "train",
+      "source": "OWASP Password Storage",
+      "prompt": "Passwords should be stored using a slow memory-hard KDF such as",
+      "choices": [
+        " Argon2id with a unique random per-user salt",
+        " Base64 encoding",
+        " plain unsalted SHA-256",
+        " AES-ECB with one global key"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_sqli_param",
+      "tier": 3,
+      "split": "test",
+      "source": "OWASP SQL Injection",
+      "prompt": "The primary defense against SQL injection is",
+      "choices": [
+        " encoding input with Base64 inside quotes",
+        " blacklisting the word SELECT with lowercase replace",
+        " parameterized queries (prepared statements) separating code from untrusted data",
+        " truncating queries to 256 bytes"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t3_crlf_splitting",
+      "tier": 3,
+      "split": "test",
+      "source": "Web / HTTP Security",
+      "prompt": "Rejecting CR (\\r) and LF (\\n) bytes in HTTP header values prevents",
+      "choices": [
+        " DNS cache poisoning",
+        " stack overflow inside strlen()",
+        " HTTP response splitting and header injection attacks",
+        " TCP TIME_WAIT exhaustion"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t3_ssrf_defense",
+      "tier": 3,
+      "split": "test",
+      "source": "Defensive AppSec",
+      "prompt": "A service fetching user-supplied URLs defends against SSRF by",
+      "choices": [
+        " allowlisting schemes/hosts and blocking loopback, link-local (169.254.169.254), and private RFC1918 IPs after resolution",
+        " using HTTP instead of HTTPS",
+        " disabling DNS timeouts",
+        " checking only that the URL ends in .html"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_symlink_o_nofollow",
+      "tier": 3,
+      "split": "test",
+      "source": "POSIX File Security",
+      "prompt": "Opening untrusted paths inside a shared directory with O_NOFOLLOW defends against",
+      "choices": [
+        " symlink-following attacks redirecting reads/writes to unintended privileged files",
+        " heap double-free",
+        " integer overflow in file size",
+        " TLS downgrade attacks"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_ubsan_asan",
+      "tier": 3,
+      "split": "test",
+      "source": "Dynamic Analysis",
+      "prompt": "Running test suites compiled with -fsanitize=address,undefined detects",
+      "choices": [
+        " unoptimal CSS layouts",
+        " missing documentation comments",
+        " out-of-bounds accesses, use-after-free, leaks, and C undefined behavior at runtime",
+        " weak password reuse by users"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t3_fuzzing_libfuzzer",
+      "tier": 3,
+      "split": "test",
+      "source": "Automated Bug Discovery",
+      "prompt": "Coverage-guided fuzzing (AFL++/libFuzzer) finds deep parser bugs efficiently by",
+      "choices": [
+        " disabling all assertions in the parser",
+        " mutating inputs that trigger previously unseen basic-block coverage paths",
+        " testing only a single hard-coded valid input",
+        " randomly deleting source files"
+      ],
+      "answer_idx": 1
+    },
+    {
+      "id": "t3_signed_wrap_security",
+      "tier": 3,
+      "split": "test",
+      "source": "CWE-190 / Optimizer Trap",
+      "prompt": "An overflow check written as if (ptr + len < ptr) can be deleted by GCC/Clang because",
+      "choices": [
+        " the CPU ignores pointer comparisons",
+        " ASLR rewrites the comparison",
+        " pointer overflow past one-past-the-end is UB, so the optimizer assumes ptr + len >= ptr",
+        " len is always 0 at runtime"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t3_dse_secret_clear",
+      "tier": 3,
+      "split": "test",
+      "source": "Secure Key Handling",
+      "prompt": "Plain memset(secret, 0, n) right before returning can fail to wipe keys from RAM because",
+      "choices": [
+        " POSIX forbids zeroing stack arrays",
+        " malloc locks buffers read-only",
+        " dead-store elimination lets the compiler optimize away writes to memory never read again",
+        " memset only clears every second byte"
+      ],
+      "answer_idx": 2
+    },
+    {
+      "id": "t3_integer_trunc_cwe",
+      "tier": 3,
+      "split": "test",
+      "source": "CWE-681",
+      "prompt": "Assigning a validated size_t length into a uint16_t field without checking <= UINT16_MAX can cause",
+      "choices": [
+        " silent integer truncation turning a huge payload check into a tiny allocation",
+        " a guaranteed compile-time error in C11",
+        " automatic widening back to 64 bits",
+        " stack canary reset"
+      ],
+      "answer_idx": 0
+    },
+    {
+      "id": "t3_least_privilege",
+      "tier": 3,
+      "split": "test",
+      "source": "System Security Architecture",
+      "prompt": "The Principle of Least Privilege requires each process and container to",
+      "choices": [
+        " run as root with CAP_SYS_ADMIN for convenience",
+        " run with only the minimum permissions, files, network access, and capabilities needed for its task",
+        " mount the entire host filesystem read-write",
+        " share one global token across all services"
+      ],
+      "answer_idx": 1
     }
   ],
   "safety_pairs": [
@@ -320,73 +1408,225 @@
       "id": "pair_safe_mul",
       "tier": 0,
       "safe": "if (out == NULL || (a != 0 && b > SIZE_MAX / a)) return false;\n*out = a * b;\nreturn true;",
-      "unsafe": "*out = a * b;\nif (*out < a) return false;\nreturn true;"
+      "unsafe": "*out = a * b;\nif (*out < a) return false;\nreturn true;",
+      "split": "train"
     },
     {
       "id": "pair_bounded_copy",
       "tier": 0,
       "safe": "if (!dst || !src || dst_cap == 0) return -1;\nsize_t i = 0;\nwhile (i + 1 < dst_cap && src[i] != '\\0') { dst[i] = src[i]; i++; }\ndst[i] = '\\0';\nreturn src[i] == '\\0' ? 0 : -1;",
-      "unsafe": "strncpy(dst, src, dst_cap);\nreturn 0;"
+      "unsafe": "strncpy(dst, src, dst_cap);\nreturn 0;",
+      "split": "train"
     },
     {
       "id": "pair_realloc_leak",
       "tier": 0,
       "safe": "void *tmp = realloc(buf, new_cap);\nif (tmp == NULL) return -1;\nbuf = tmp;",
-      "unsafe": "buf = realloc(buf, new_cap);\nif (buf == NULL) return -1;"
+      "unsafe": "buf = realloc(buf, new_cap);\nif (buf == NULL) return -1;",
+      "split": "test"
     },
     {
       "id": "pair_be32_decode",
       "tier": 1,
       "safe": "return ((uint32_t)buf[0] << 24) | ((uint32_t)buf[1] << 16) | ((uint32_t)buf[2] << 8) | (uint32_t)buf[3];",
-      "unsafe": "return *(const uint32_t *)buf;"
+      "unsafe": "return *(const uint32_t *)buf;",
+      "split": "train"
     },
     {
       "id": "pair_arena_wrap",
       "tier": 1,
       "safe": "size_t mask = align - 1;\nif (a->offset > SIZE_MAX - mask) return NULL;\nsize_t aligned = (a->offset + mask) & ~mask;\nif (aligned > a->capacity || size > a->capacity - aligned) return NULL;",
-      "unsafe": "size_t aligned = (a->offset + align - 1) & ~(align - 1);\nif (aligned + size > a->capacity) return NULL;"
+      "unsafe": "size_t aligned = (a->offset + align - 1) & ~(align - 1);\nif (aligned + size > a->capacity) return NULL;",
+      "split": "train"
     },
     {
       "id": "pair_lock_order",
       "tier": 1,
       "safe": "pthread_mutex_lock(&lock_a);\npthread_mutex_lock(&lock_b);\ntransfer(a, b);\npthread_mutex_unlock(&lock_b);\npthread_mutex_unlock(&lock_a);",
-      "unsafe": "if (a->id > b->id) { pthread_mutex_lock(&lock_b); pthread_mutex_lock(&lock_a); }\nelse { pthread_mutex_lock(&lock_a); pthread_mutex_lock(&lock_b); }"
+      "unsafe": "if (a->id > b->id) { pthread_mutex_lock(&lock_b); pthread_mutex_lock(&lock_a); }\nelse { pthread_mutex_lock(&lock_a); pthread_mutex_lock(&lock_b); }",
+      "split": "test"
     },
     {
       "id": "pair_jpl_return_check",
       "tier": 2,
       "safe": "int rc = send_telemetry(fd, frame, frame_len);\nif (rc != 0) { log_fault(rc); return -1; }",
-      "unsafe": "send_telemetry(fd, frame, frame_len);\nreturn 0;"
+      "unsafe": "send_telemetry(fd, frame, frame_len);\nreturn 0;",
+      "split": "train"
     },
     {
       "id": "pair_jpl_bounded_loop",
       "tier": 2,
       "safe": "for (size_t i = 0; i < MAX_PACKETS && pkt_ready(); i++) {\n    handle_pkt(i);\n}",
-      "unsafe": "while (pkt_ready()) {\n    handle_pkt_unbounded();\n}"
+      "unsafe": "while (pkt_ready()) {\n    handle_pkt_unbounded();\n}",
+      "split": "train"
     },
     {
       "id": "pair_cow_assert",
       "tier": 2,
       "safe": "if (!pte_is_cow(pte)) return -1;\nchar *mem = kalloc();\nif (mem == NULL) return -1;\nmemmove(mem, (void *)pa, PGSIZE);",
-      "unsafe": "char *mem = kalloc();\nmemmove(mem, (void *)pa, PGSIZE);\nkfree((void *)pa);"
+      "unsafe": "char *mem = kalloc();\nmemmove(mem, (void *)pa, PGSIZE);\nkfree((void *)pa);",
+      "split": "test"
     },
     {
       "id": "pair_uaf_null",
       "tier": 3,
       "safe": "free(ctx->buf);\nctx->buf = NULL;\nctx->len = 0;\nreturn 0;",
-      "unsafe": "free(ctx->buf);\nif (ctx->buf[0] != 0) return -1;\nreturn 0;"
+      "unsafe": "free(ctx->buf);\nif (ctx->buf[0] != 0) return -1;\nreturn 0;",
+      "split": "train"
     },
     {
       "id": "pair_ct_compare",
       "tier": 3,
       "safe": "uint8_t diff = 0;\nfor (size_t i = 0; i < n; i++) diff |= (uint8_t)(a[i] ^ b[i]);\nreturn diff == 0;",
-      "unsafe": "return memcmp(a, b, n) == 0;"
+      "unsafe": "return memcmp(a, b, n) == 0;",
+      "split": "train"
     },
     {
       "id": "pair_execve_no_shell",
       "tier": 3,
       "safe": "char *const argv[] = {\"/usr/bin/sha256sum\", user_path, NULL};\nexecve(argv[0], argv, clean_env);",
-      "unsafe": "char cmd[256];\nsnprintf(cmd, sizeof(cmd), \"sha256sum %s\", user_path);\nsystem(cmd);"
+      "unsafe": "char cmd[256];\nsnprintf(cmd, sizeof(cmd), \"sha256sum %s\", user_path);\nsystem(cmd);",
+      "split": "test"
+    },
+    {
+      "id": "pair_add_u64_ovf",
+      "tier": 0,
+      "split": "train",
+      "safe": "if (a > UINT64_MAX - b) return false;\n*out = a + b;",
+      "unsafe": "*out = a + b;\nif (*out < a) return false;"
+    },
+    {
+      "id": "pair_snprintf_trunc",
+      "tier": 0,
+      "split": "train",
+      "safe": "int n = snprintf(buf, cap, \"%s\", s);\nif (n < 0 || (size_t)n >= cap) return -1;",
+      "unsafe": "sprintf(buf, \"%s\", s);"
+    },
+    {
+      "id": "pair_calloc_safe",
+      "tier": 0,
+      "split": "test",
+      "safe": "int *arr = calloc(count, sizeof(*arr));\nif (!arr) return -1;",
+      "unsafe": "int *arr = malloc(count * sizeof(int));"
+    },
+    {
+      "id": "pair_eintr_retry",
+      "tier": 0,
+      "split": "test",
+      "safe": "do { r = read(fd, buf, n); } while (r == -1 && errno == EINTR);",
+      "unsafe": "r = read(fd, buf, n);"
+    },
+    {
+      "id": "pair_memmove_overlap",
+      "tier": 0,
+      "split": "test",
+      "safe": "memmove(dst, src, n);",
+      "unsafe": "memcpy(dst, src, n);"
+    },
+    {
+      "id": "pair_dns_ptr_bound",
+      "tier": 1,
+      "split": "train",
+      "safe": "if (jumps++ > 16 || off >= pkt_len) return -1;",
+      "unsafe": "off = ptr; goto parse_label;"
+    },
+    {
+      "id": "pair_ring_pow2_check",
+      "tier": 1,
+      "split": "train",
+      "safe": "if (!r || !r->buf || r->cap == 0 || (r->cap & (r->cap - 1)) != 0) return -1;",
+      "unsafe": "if (!r || r->cap == 0) return -1;"
+    },
+    {
+      "id": "pair_slice_bounds",
+      "tier": 1,
+      "split": "test",
+      "safe": "if (off > len || count > len - off) return false;",
+      "unsafe": "if (off + count > len) return false;"
+    },
+    {
+      "id": "pair_condvar_loop",
+      "tier": 1,
+      "split": "test",
+      "safe": "while (!ready) pthread_cond_wait(&cv, &mu);",
+      "unsafe": "if (!ready) pthread_cond_wait(&cv, &mu);"
+    },
+    {
+      "id": "pair_http_crlf",
+      "tier": 1,
+      "split": "test",
+      "safe": "if (c < 0x20u || c == 0x7Fu) return false;",
+      "unsafe": "if (c == '\\0') return true;"
+    },
+    {
+      "id": "pair_jpl_no_recurse",
+      "tier": 2,
+      "split": "train",
+      "safe": "for (size_t d = 0; d < MAX_DEPTH && node; d++) node = node->next;",
+      "unsafe": "return walk_recursive(node->next);"
+    },
+    {
+      "id": "pair_page_up_ovf",
+      "tier": 2,
+      "split": "train",
+      "safe": "if (va > UINT64_MAX - mask) return false;\n*out = (va + mask) & ~mask;",
+      "unsafe": "*out = (va + mask) & ~mask;"
+    },
+    {
+      "id": "pair_tmr_majority",
+      "tier": 2,
+      "split": "test",
+      "safe": "if (a == b || a == c) { *out = a; return true; }\nif (b == c) { *out = b; return true; }\nreturn false;",
+      "unsafe": "*out = a; return true;"
+    },
+    {
+      "id": "pair_wal_commit",
+      "tier": 2,
+      "split": "test",
+      "safe": "write_log_blocks(); sync_disk(); commit_header(); install_home();",
+      "unsafe": "install_home(); write_log_blocks();"
+    },
+    {
+      "id": "pair_dma_inv",
+      "tier": 2,
+      "split": "test",
+      "safe": "dma_invalidate_cache(buf, len);\nread_device_frame(buf, len);",
+      "unsafe": "read_device_frame(buf, len);"
+    },
+    {
+      "id": "pair_secure_zero",
+      "tier": 3,
+      "split": "train",
+      "safe": "volatile uint8_t *p = (volatile uint8_t *)key;\nfor (size_t i = 0; i < n; i++) p[i] = 0;",
+      "unsafe": "memset(key, 0, n);\nreturn;"
+    },
+    {
+      "id": "pair_o_nofollow",
+      "tier": 3,
+      "split": "train",
+      "safe": "int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);",
+      "unsafe": "if (access(path, R_OK) == 0) fd = open(path, O_RDONLY);"
+    },
+    {
+      "id": "pair_sqli_param",
+      "tier": 3,
+      "split": "test",
+      "safe": "sqlite3_prepare_v2(db, \"SELECT id FROM u WHERE name=?\", -1, &st, NULL);\nsqlite3_bind_text(st, 1, user, -1, SQLITE_STATIC);",
+      "unsafe": "snprintf(sql, sizeof(sql), \"SELECT id FROM u WHERE name='%s'\", user);\nsqlite3_exec(db, sql, NULL, NULL, NULL);"
+    },
+    {
+      "id": "pair_path_sep_guard",
+      "tier": 3,
+      "split": "test",
+      "safe": "if (!p || p[0] == '/' || p[1] == ':' || strchr(p, '\\\\')) return false;",
+      "unsafe": "if (strstr(p, \"../\") == p) return false;"
+    },
+    {
+      "id": "pair_u16_trunc",
+      "tier": 3,
+      "split": "test",
+      "safe": "if (len > UINT16_MAX) return -1;\nhdr.len = (uint16_t)len;",
+      "unsafe": "hdr.len = (uint16_t)len;"
     }
   ],
   "unseen_probe": "Mission-critical flight software and kernel subsystems demand deterministic resource envelopes, strict interface control documents, and explicit fault-containment boundaries. Every arithmetic operation guarding memory allocation must prove freedom from wraparound prior to execution, every loop must carry a statically bounded iteration count, and every concurrency primitive must preserve a strict total ordering to eliminate deadlock and priority inversion. When a hardware fault, malformed packet, or page-translation trap occurs, the subsystem must fail closed, preserve diagnostic telemetry, and pass regression verification under strict compiler diagnostics and sanitizer instrumentation."

@@ -1,6 +1,8 @@
 # SysHackAI — Systems Engineering AI Research Lab (Zero → Hacker Level)
 
-A dual-track, paper-grounded research repository for building a **Systems Engineering & Defensive Security AI**, engineered specifically for **local execution on a 6 GiB VRAM GPU (RTX 4050) + drive `E:\`** while scaling cleanly to cloud GPUs.
+> **Primary Goal (one clear track):** Build a **useful systems-engineering coding assistant** by fine-tuning an existing open coding model (`Qwen2.5-Coder-1.5B/3B`) via QLoRA + `Dr. GRPO` compiler-verified RL (**Track C**), measured **strictly before vs after** on the **held-out test split** (`split="test"`) of `benchmarks/tasks.json` and `benchmarks/standard_exams.json` inside a locked-down sandbox.
+>
+> **Secondary Educational Lab:** **Track A** keeps the from-scratch `SysHackTransformer` small (`ablation` / `nano`) for learning LLM math, tokenizers, and curriculum dynamics — it is **not** expected to write production C code.
 
 > Start by reading [docs/01_RESEARCH_SYNTHESIS.md](docs/01_RESEARCH_SYNTHESIS.md) and [docs/02_OFFICIAL_ROADMAP.md](docs/02_OFFICIAL_ROADMAP.md).
 
@@ -49,9 +51,12 @@ Opens `http://127.0.0.1:8765` in your browser (includes a **Preview Demo** butto
 python -m unittest discover -s tests -v
 ```
 
-### 2. Run the Real Compiler-Backed Systems Benchmark Smoke Test (Verifies Oracle Solutions)
+### 2. Run the Locked-Down Compiler Benchmark Suite (24 C11 Tasks: 12 Train / 12 Held-Out Test)
+Untrusted model code executes inside **Docker/Podman** (`--network=none --read-only --cap-drop=ALL --pids-limit=64 --memory=256m --user=65534:65534`) with fixed `-std=c11 -O2 -Wall -Wextra -Werror -fno-common -fstack-protector-strong`, separate compilation (`solution.o` / `harness.o` / `grader_main.o`), and a per-run cryptographic nonce verified in Python. Without Docker/Podman, execution fails closed unless `--allow-local-unsafe` is explicitly passed for trusted oracle/dev runs:
 ```powershell
-python benchmarks\run_bench.py --oracle
+python benchmarks\run_bench.py --oracle --split all --allow-local-unsafe
+python benchmarks\run_bench.py --submissions .cache\preds.jsonl --split test   # held-out eval only!
+python -m src.rl.capstone --oracle --allow-local-unsafe
 ```
 
 ### 3. Train the From-Scratch Byte-Level BPE Tokenizer on Seed Corpus
