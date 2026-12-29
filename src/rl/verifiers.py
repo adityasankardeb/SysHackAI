@@ -20,6 +20,7 @@ Key guarantees:
 
 from __future__ import annotations
 
+import base64
 import math
 import os
 import re
@@ -174,8 +175,11 @@ def scan_suspicious_c(solution_code: str) -> str | None:
 
 
 def detect_container_runtime() -> str | None:
-    for rt in ("docker", "podman"):
-        if shutil.which(rt):
+    for rt in ("docker", "podman", r"E:\Docker\resources\bin\docker.exe"):
+        found = shutil.which(rt)
+        if found:
+            return found
+        if os.path.isfile(rt):
             return rt
     return None
 
@@ -232,6 +236,27 @@ def _run_container_cmd(
     stdin_data: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     cname = f"syshack_{uuid.uuid4().hex[:12]}"
+    # Stage source files as base64 env vars when small (avoids Windows /host_mnt/e stale file handle on external drives!).
+    env_flags: list[str] = []
+    decode_parts: list[str] = ["cd /work"]
+    use_env_stage = True
+    total_b64 = 0
+    for fn, var in (("solution.c", "SYSHACK_SOL_B64"), ("harness.c", "SYSHACK_HAR_B64"), ("grader_main.c", "SYSHACK_GRD_B64")):
+        fp = src_dir / fn
+        if fp.is_file():
+            b64 = base64.b64encode(fp.read_bytes()).decode("ascii")
+            total_b64 += len(b64)
+            if total_b64 > 24000:
+                use_env_stage = False
+                break
+            env_flags.extend(["-e", f"{var}={b64}"])
+            decode_parts.append(f'printf %s "${var}" | base64 -d > /work/{fn}')
+
+    mount_flags = [] if use_env_stage else ["-v", f"{src_dir.resolve()}:/work_src:ro"]
+    if not use_env_stage:
+        decode_parts = ["cd /work", "cp /work_src/*.c /work/"]
+
+    full_cmd = " && ".join(decode_parts) + " && " + shell_cmd
     cmd = [
         runtime, "run", "--rm", "-i",
         "--name", cname,
@@ -245,9 +270,10 @@ def _run_container_cmd(
         "--memory=256m",
         "--cpus=1.0",
         "--user=65534:65534",
-        "-v", f"{src_dir.resolve()}:/src:ro",
+        *env_flags,
+        *mount_flags,
         DEFAULT_CONTAINER_IMAGE,
-        "sh", "-c", shell_cmd,
+        "sh", "-c", full_cmd,
     ]
     try:
         return subprocess.run(cmd, input=stdin_data, capture_output=True, text=True, timeout=timeout_s)
@@ -277,12 +303,12 @@ def _verify_in_container(
         # Separate-process verification with NO nonce in C memory!
         for idx, (case_in, case_expected) in enumerate(test_cases):
             shell_cmd = (
-                f"set -e; export ASAN_OPTIONS=detect_leaks=0; "
-                f"gcc {cflags} -c /src/solution.c -o /work/solution.o && "
-                f"gcc {cflags} -c /src/harness.c -o /work/harness.o && "
+                f"export ASAN_OPTIONS=detect_leaks=0; "
+                f"gcc {cflags} -c /work/solution.c -o /work/solution.o && "
+                f"gcc {cflags} -c /work/harness.c -o /work/harness.o && "
                 f"gcc -fno-common -fstack-protector-strong {san_link} /work/solution.o /work/harness.o -o /work/test_bin && "
                 f"echo __SYSHACK_COMPILED__ && "
-                f"cd /work && exec timeout -s KILL {sec_limit}s /work/test_bin"
+                f"exec timeout -s KILL {sec_limit}s /work/test_bin"
             )
             try:
                 proc = _run_container_cmd(runtime, src_dir, shell_cmd, timeout_s=max(10.0, timeout_s * 3.0), stdin_data=case_in)
@@ -308,13 +334,13 @@ def _verify_in_container(
 
     assert nonce is not None
     shell_cmd = (
-        f"set -e; export ASAN_OPTIONS=detect_leaks=0; "
-        f"gcc {cflags} -c /src/solution.c -o /work/solution.o && "
-        f"gcc {cflags} -Dmain=syshack_harness_main -c /src/harness.c -o /work/harness.o && "
-        f"gcc {cflags} -c /src/grader_main.c -o /work/grader_main.o && "
+        f"export ASAN_OPTIONS=detect_leaks=0; "
+        f"gcc {cflags} -c /work/solution.c -o /work/solution.o && "
+        f"gcc {cflags} -Dmain=syshack_harness_main -c /work/harness.c -o /work/harness.o && "
+        f"gcc {cflags} -c /work/grader_main.c -o /work/grader_main.o && "
         f"gcc -fno-common -fstack-protector-strong {san_link} /work/solution.o /work/harness.o /work/grader_main.o -o /work/test_bin && "
         f"echo __SYSHACK_COMPILED__ && "
-        f"cd /work && exec timeout -s KILL {sec_limit}s /work/test_bin"
+        f"exec timeout -s KILL {sec_limit}s /work/test_bin"
     )
     try:
         proc = _run_container_cmd(runtime, src_dir, shell_cmd, timeout_s=max(10.0, timeout_s * 3.0), stdin_data=stdin_data)
